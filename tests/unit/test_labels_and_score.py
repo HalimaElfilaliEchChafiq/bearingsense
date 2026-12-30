@@ -10,9 +10,9 @@ from bearingsense.evaluation.protocol import (
     bootstrap_interval,
     leave_one_out,
 )
-from bearingsense.evaluation.score import accuracy, percent_error, phm_score
+from bearingsense.evaluation.score import accuracy, percent_error
 from bearingsense.labels.onset import OnsetConfig, detect_onset, health_indicator, threshold
-from bearingsense.labels.targets import piecewise_life, remaining_life_s, stage_of
+from bearingsense.labels.targets import remaining_life_s
 
 CONFIG = OnsetConfig()
 
@@ -49,37 +49,16 @@ def test_remaining_life_ends_at_zero():
     np.testing.assert_array_equal(remaining_life_s(3), [20, 10, 0])
 
 
-@given(st.integers(2, 300), st.integers(0, 299))
-def test_piecewise_target_shape(n, onset):
-    target = piecewise_life(n, onset)
-    assert target[-1] == 0
-    assert (np.diff(target) <= 1e-12).all()
-    assert ((target >= 0) & (target <= 1)).all()
-    if onset < n - 1:
-        assert (target[: onset + 1] == 1).all()
-
-
-def test_piecewise_edge_cases():
-    assert piecewise_life(0, None).size == 0
-    np.testing.assert_array_equal(piecewise_life(3, None), [1, 1, 0])
-
-
-def test_stages():
-    assert stage_of(False, 0.0) == "healthy"
-    assert stage_of(True, 0.8) == "degrading"
-    assert stage_of(True, 0.3) == "critical"
-
-
 @pytest.mark.parametrize(("error", "expected"), [(0, 1.0), (20, 0.5), (-10, 0.25), (-5, 0.5)])
 def test_score_matches_the_points_on_the_official_figure(error, expected):
     assert accuracy([100.0], [100.0 - error])[0] == pytest.approx(expected)
 
 
 def test_score_edge_cases():
-    assert phm_score([100, 200], [100, 200]) == 1
+    np.testing.assert_array_equal(accuracy([100, 200], [100, 200]), 1)
     assert percent_error([200], [100])[0] == 50
     with pytest.raises(ValueError, match="positive"):
-        phm_score([0], [1])
+        accuracy([0], [1])
 
 
 @given(st.floats(1, 1e5), st.floats(0.01, 0.9))

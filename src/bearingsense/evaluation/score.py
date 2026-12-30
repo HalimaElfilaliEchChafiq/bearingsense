@@ -29,8 +29,3 @@ def accuracy(actual_s: ArrayLike, predicted_s: ArrayLike) -> Array:
     exponent = np.where(error <= 0, -error / LATE_SCALE, error / EARLY_SCALE)
     result: Array = np.exp(np.log(0.5) * exponent)
     return result
-
-
-def phm_score(actual_s: ArrayLike, predicted_s: ArrayLike) -> float:
-    """Mean accuracy over all predictions."""
-    return float(np.mean(accuracy(actual_s, predicted_s)))

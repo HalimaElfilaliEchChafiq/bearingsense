@@ -143,7 +143,9 @@ def test_final_evaluation_refuses_a_learning_bearing(training, learning):
 def test_comparison_and_report(quick, training, learning, unseen):
     names = ["mean_life", "exponential_wear"]
     results = selection.compare(names, learning, 0.9, 1)
-    results["catboost_pair"] = selection.describe(training.held_out, learning, 0.9)
+    results["catboost_pair"] = selection.describe(
+        selection.factory("catboost_pair"), training.held_out, learning, 0.9
+    )
     others = final.fit_all(names, learning)
     test = final.evaluate_test(training, others, final.official_lives(unseen))
     document = report.assemble("pronostia", "catboost_pair", results, test)
@@ -178,6 +180,7 @@ def test_interval_methods_are_compared_on_the_same_folds(learning):
     assert 0 <= result["mc_dropout"]["coverage"] <= 1
     assert result["mc_dropout"]["median_log_width"] > 0
     assert 0 <= result["conformal"]["coverage"] <= 1
+    assert result["conformal"]["median_log_width"] > 0
 
 
 def test_commands_work_from_features_to_report(quick, monkeypatch, tmp_path):

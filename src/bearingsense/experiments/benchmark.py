@@ -16,6 +16,7 @@ import numpy as np
 import uvicorn
 
 from bearingsense.data.catalog import WINDOW_SAMPLES
+from bearingsense.data.recording import Recording
 from bearingsense.data.synthetic import SyntheticSpec, generate
 from bearingsense.experiments.report import code_version, hardware
 from bearingsense.features.signal import extract
@@ -41,12 +42,29 @@ def percentiles(action: Callable[[], object], repeats: int = REPEATS) -> dict[st
 
 
 def feature_speed(windows: int = 1000) -> dict[str, float]:
-    """Time the features of one bearing on one process."""
+    """Time the features on one process: all windows at once, then one window at a time."""
     recording = generate(SyntheticSpec("Bearing1_3", windows, 0.6, seed=1))
+    singles = [
+        Recording(
+            recording.bearing_id,
+            recording.horizontal[i : i + 1],
+            recording.vertical[i : i + 1],
+            recording.temperature[i : i + 1],
+        )
+        for i in range(windows)
+    ]
     extract(recording)
     start = time.perf_counter()
     extract(recording)
-    return {"ms_per_window": round(1000 * (time.perf_counter() - start) / windows, 3)}
+    block = time.perf_counter() - start
+    start = time.perf_counter()
+    for single in singles:
+        extract(single)
+    loop = time.perf_counter() - start
+    return {
+        "ms_per_window": round(1000 * block / windows, 3),
+        "loop_ms_per_window": round(1000 * loop / windows, 3),
+    }
 
 
 def model_latency(predictor: Predictor, run: Run) -> dict[str, dict[str, float]]:
@@ -131,7 +149,8 @@ def run_all(state: State, port: int) -> dict[str, Any]:
     """Run every benchmark and describe the machine."""
     if state.predictor is None:
         raise ValueError("The benchmark needs an installed model")
-    run = state.predictor.run_of(generate(SyntheticSpec("Bearing1_3", SEQUENCE_WINDOWS, 0.6)))
+    recording = generate(SyntheticSpec("Bearing1_3", SEQUENCE_WINDOWS, 0.6))
+    run = state.predictor.run_of(recording, complete=True)
     bearing_id = next(iter(state.assets))
     with Service(state, port) as service, httpx.Client(base_url=f"http://{service.url}") as client:
         body = request_body(SEQUENCE_WINDOWS)

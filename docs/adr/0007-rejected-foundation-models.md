@@ -23,4 +23,4 @@ None is used. A health curve that is flat for hours and then climbs in minutes g
 
 ## Consequences
 
-The product needs no GPU to serve predictions. The packages are not dependencies of the project.
+The product needs no GPU to serve predictions. The packages are not dependencies of the project, and the trial scripts are not part of the repository.

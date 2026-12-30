@@ -2,11 +2,17 @@ import numpy as np
 import pytest
 
 from bearingsense.data.synthetic import SyntheticSpec, generate
-from bearingsense.evaluation.crossval import cross_validate, held_out_coverage, summary
+from bearingsense.evaluation.crossval import coverage_of, cross_validate, nested_bands, summary
 from bearingsense.evaluation.metrics import cutoff_windows, evaluate_life, warning_outcome
 from bearingsense.features.signal import extract
 from bearingsense.models.base import Run
-from bearingsense.models.classical import ExponentialWear, GradientBoosting, MeanLife, SimilarLives
+from bearingsense.models.classical import (
+    ExponentialWear,
+    GradientBoosting,
+    MeanLife,
+    SimilarLives,
+    SymmetricTrees,
+)
 from bearingsense.models.conformal import CalibrationSet, ConformalBand, weighted_quantile
 from bearingsense.models.inputs import tabular
 from bearingsense.models.zoo import Blend, factory
@@ -21,7 +27,13 @@ def runs() -> list[Run]:
     ]
 
 
-CLASSICAL = [MeanLife, ExponentialWear, SimilarLives, lambda: GradientBoosting(rounds=20)]
+def small_pair() -> Blend:
+    return Blend([SymmetricTrees({"iterations": 20}, capped=capped) for capped in (False, True)])
+
+
+CLASSICAL = [
+    MeanLife, ExponentialWear, SimilarLives, lambda: GradientBoosting(rounds=20), small_pair,
+]  # fmt: skip
 
 
 @pytest.mark.parametrize("build", CLASSICAL)
@@ -73,7 +85,27 @@ def test_cross_validation_reports_every_bearing(runs):
     held_out = cross_validate(factory("mean_life"), runs)
     assert set(held_out) == {run.bearing_id for run in runs}
     assert 0 <= summary(held_out)["score_mean"] <= 1
-    assert all(0 <= value <= 1 for value in held_out_coverage(held_out, 0.9).values())
+    bands = nested_bands(factory("mean_life"), runs, held_out, 0.9)
+    assert all(0 <= value <= 1 for value in coverage_of(bands, held_out).values())
+
+
+def test_a_band_never_learns_from_its_own_bearing(runs):
+    seen = []
+
+    class Spy(MeanLife):
+        def fit(self, runs):
+            seen.append({run.bearing_id for run in runs})
+            super().fit(runs)
+
+    held_out = cross_validate(factory("mean_life"), runs)
+    before = nested_bands(Spy, runs, held_out, 0.9)
+    names = {run.bearing_id for run in runs}
+    assert len(seen) == len(names) * (len(names) - 1) // 2
+    assert all(len(names - trained) == 2 for trained in seen)
+    target = runs[0].bearing_id
+    changed = [Run(target, runs[0].features[:90]), *runs[1:]]
+    after = nested_bands(Spy, changed, held_out, 0.9)
+    np.testing.assert_allclose(after[target], before[target])
 
 
 def test_perfect_prediction_metrics():

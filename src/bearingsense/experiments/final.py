@@ -9,7 +9,7 @@ from typing import Any, Final
 import numpy as np
 from numpy.typing import NDArray
 
-from bearingsense.data.catalog import CUT_WINDOWS, LEARNING_BEARINGS, OFFICIAL_RUL_S, life_windows
+from bearingsense.data.catalog import CUT_WINDOWS, OFFICIAL_RUL_S, life_windows
 from bearingsense.evaluation.crossval import HeldOut, cross_validate
 from bearingsense.evaluation.metrics import evaluate_life, warning_outcome
 from bearingsense.evaluation.protocol import Fold, binomial_interval, bootstrap_interval
@@ -120,7 +120,7 @@ def evaluate_test(
     runs: Sequence[Run],
 ) -> dict[str, Any]:
     """Compute every number reported on the test bearings."""
-    Fold(LEARNING_BEARINGS, tuple(run.bearing_id for run in runs))
+    Fold(tuple(training.held_out), tuple(run.bearing_id for run in runs))
     predictor, calibration = training.predictor, training.calibration
     model, level = predictor.model, predictor.band.level
     official = {model.name: _official(model, runs)}

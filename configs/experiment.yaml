@@ -1,3 +1,2 @@
-seed: 20120
-jobs: 6
+# Share of the time the interval is designed to hold the truth.
 interval_level: 0.9

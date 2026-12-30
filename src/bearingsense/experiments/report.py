@@ -142,7 +142,7 @@ def to_markdown(report: dict[str, Any]) -> str:
         f"({c['at_cut']['low']:.0%} to {c['at_cut']['high']:.0%}).",
         "",
         f"Useful warnings: {w['product']['useful']} of {total}; "
-        f"best fixed vibration limit: {w['fixed_limit']['useful']} of {total}.",
+        f"fixed vibration limit: {w['fixed_limit']['useful']} of {total}.",
         "",
     ]
     return "\n".join(lines)

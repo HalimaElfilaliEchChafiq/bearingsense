@@ -48,10 +48,7 @@ class CalibrationSet:
 
 
 class ConformalBand:
-    """Asymmetric band in log life, separate before and after wear is detected.
-
-    ``bias_correction`` recentres the point prediction by the weighted median error.
-    """
+    """Asymmetric band in log life, separate before and after wear is detected."""
 
     def __init__(self, level: float = 0.9) -> None:
         """Set the nominal coverage."""

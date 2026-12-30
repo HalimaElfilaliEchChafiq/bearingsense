@@ -22,7 +22,6 @@ dependencies = [
   "pywavelets",
   "pyyaml",
   "reportlab",
-  "scikit-learn",
   "scipy",
   "structlog",
   "typer",
@@ -35,7 +34,7 @@ bearingsense = "bearingsense.cli:app"
 [project.optional-dependencies]
 cpu = ["torch==2.16.0"]
 gpu = ["torch==2.16.0"]
-train = ["captum", "mlflow", "optuna", "shap", "matplotlib"]
+train = ["mlflow", "optuna", "matplotlib"]
 
 [dependency-groups]
 dev = [

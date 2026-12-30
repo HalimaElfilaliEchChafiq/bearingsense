@@ -19,10 +19,16 @@ from bearingsense.experiments import assistant, benchmark, final, report, select
 from bearingsense.features import store
 from bearingsense.features.signal import feature_names
 from bearingsense.models.base import Run
-from bearingsense.models.zoo import SELECTED
+from bearingsense.models.zoo import SELECTED, factory
 from bearingsense.serving.app import State, create_app, load_state
 from bearingsense.serving.predictor import Predictor
-from bearingsense.serving.store import Asset, display_signals, load_assets, publishable, save_asset
+from bearingsense.serving.store import (
+    Asset,
+    display_signals,
+    load_assets,
+    publishable,
+    replace_assets,
+)
 
 app = typer.Typer(no_args_is_help=True, help="BearingSense command line.")
 data_app = typer.Typer(no_args_is_help=True, help="Get and convert recordings.")
@@ -109,7 +115,9 @@ def select(
         results["gru"]["interval_methods"] = selection.interval_comparison(
             "gru", runs, config.interval_level, settings.device
         )
-    _write_json(settings.artifacts_dir / "selection.json", results)
+    path = settings.artifacts_dir / "selection.json"
+    known = json.loads(path.read_text(encoding="utf-8")) if models and path.exists() else {}
+    _write_json(path, known | results)
     report.track(results, settings.artifacts_dir / "tracking")
     for name, values in results.items():
         typer.echo(f"{name}: score {values['score_mean']:.3f} +- {values['score_std']:.3f}")
@@ -121,6 +129,7 @@ def train(experiment: Experiment = DEFAULT_EXPERIMENT) -> None:
     settings = get_settings()
     _train(settings, load_experiment(experiment).interval_level)
     typer.echo(f"Model ready in {settings.artifacts_dir / 'model'}")
+    typer.echo("The console uses it after `bearingsense evaluate`.")
 
 
 @app.command("evaluate")
@@ -143,14 +152,16 @@ def evaluate(experiment: Experiment = DEFAULT_EXPERIMENT, compare: bool = True) 
     (settings.artifacts_dir / "results.md").write_text(
         report.to_markdown(document), encoding="utf-8"
     )
-    for run in runs:
+
+    def shown(run: Run) -> Asset:
         recording = Recording.load(settings.recordings_dir / f"{run.bearing_id}.parquet")
-        shown = Asset(
+        return Asset(
             predictor.timeline_of(run),
             display_signals(recording.until(len(run))),
             CUT_WINDOWS[run.bearing_id] - 1,
         )
-        save_asset(settings.artifacts_dir / "assets", shown)
+
+    replace_assets(settings.artifacts_dir / "assets", map(shown, runs))
     typer.echo(report.to_markdown(document))
 
 
@@ -166,17 +177,17 @@ def sample(experiment: Experiment = DEFAULT_EXPERIMENT) -> None:
     training = final.train(SELECTED, learning, config.interval_level, settings.device)
     predictor = training.predictor
     predictor.save(settings.artifacts_dir / "model")
+    fleet = []
     for i, (name, windows, onset, now) in enumerate(SAMPLE_FLEET):
         recording = generate(SyntheticSpec(name, windows, onset, seed=100 + i))
-        asset = Asset(
-            predictor.timeline(recording, complete=True),
-            display_signals(recording),
-            int(now * windows),
-        )
-        save_asset(settings.artifacts_dir / "assets", asset)
+        line = predictor.timeline(recording, complete=True)
+        fleet.append(Asset(line, display_signals(recording), int(now * windows)))
+    replace_assets(settings.artifacts_dir / "assets", fleet)
     names = ["mean_life", "exponential_wear", "similar_lives"]
     results = selection.compare(names, learning, config.interval_level, 1, settings.device)
-    results[SELECTED] = selection.describe(training.held_out, learning, config.interval_level)
+    results[SELECTED] = selection.describe(
+        factory(SELECTED, settings.device), training.held_out, learning, config.interval_level
+    )
     _write_json(
         settings.artifacts_dir / "report.json", report.assemble("synthetic", SELECTED, results, {})
     )
@@ -188,9 +199,9 @@ def publish() -> None:
     """Copy the results that may be shared: predictions and spectra, never waveforms."""
     settings = get_settings()
     source, target = settings.artifacts_dir, settings.published_dir
-    for asset in load_assets(source / "assets").values():
-        save_asset(target / "assets", publishable(asset))
-    shutil.copytree(source / "model", target / "model", dirs_exist_ok=True)
+    replace_assets(target / "assets", map(publishable, load_assets(source / "assets").values()))
+    shutil.rmtree(target / "model", ignore_errors=True)
+    shutil.copytree(source / "model", target / "model")
     shutil.copy(source / "report.json", target / "report.json")
     typer.echo(f"Shareable results ready in {target}")
 

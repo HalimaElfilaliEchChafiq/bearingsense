@@ -9,13 +9,19 @@ import numpy as np
 from joblib import Parallel, delayed
 from numpy.typing import NDArray
 
-from bearingsense.evaluation.crossval import HeldOut, cross_validate, held_out_coverage, summary
+from bearingsense.evaluation.crossval import (
+    HeldOut,
+    coverage_of,
+    cross_validate,
+    nested_bands,
+    summary,
+)
 from bearingsense.evaluation.metrics import warning_outcome
 from bearingsense.evaluation.protocol import leave_one_out
 from bearingsense.features.signal import EPS
 from bearingsense.labels.alerts import AlertConfig, fixed_threshold_alert, life_alert
 from bearingsense.models.base import LifeModel, Run
-from bearingsense.models.zoo import CLASSICAL, NETWORKS, Blend, factory
+from bearingsense.models.zoo import CLASSICAL, NETWORKS, Blend, Factory, factory
 
 Array = NDArray[np.float64]
 
@@ -46,9 +52,11 @@ def warnings_of(held_out: dict[str, HeldOut], runs: Sequence[Run]) -> dict[str, 
     return {"product": count_outcomes(product), "fixed_limit": count_outcomes(fixed)}
 
 
-def describe(held_out: dict[str, HeldOut], runs: Sequence[Run], level: float) -> dict[str, Any]:
+def describe(
+    build: Factory, held_out: dict[str, HeldOut], runs: Sequence[Run], level: float
+) -> dict[str, Any]:
     """Summarise one candidate over the bearings left out."""
-    coverage = held_out_coverage(held_out, level)
+    coverage = coverage_of(nested_bands(build, runs, held_out, level), held_out)
     return {
         **summary(held_out),
         "scores": {key: item.metrics.score for key, item in held_out.items()},
@@ -59,7 +67,8 @@ def describe(held_out: dict[str, HeldOut], runs: Sequence[Run], level: float) ->
 
 
 def _one(name: str, runs: Sequence[Run], level: float, device: str) -> tuple[str, dict[str, Any]]:
-    return name, describe(cross_validate(factory(name, device), runs), runs, level)
+    build = factory(name, device)
+    return name, describe(build, cross_validate(build, runs), runs, level)
 
 
 def compare(
@@ -80,6 +89,10 @@ def _draws(model: LifeModel, run: Run, draws: int) -> Array:
     return model.sample(run, draws)
 
 
+def _log_width(low: Array, high: Array) -> float:
+    return float(np.median(np.log((high + EPS) / (low + EPS))))
+
+
 def interval_comparison(
     name: str, runs: Sequence[Run], level: float, device: str = "auto"
 ) -> dict[str, dict[str, float]]:
@@ -98,12 +111,17 @@ def interval_comparison(
         low, high = np.quantile(_draws(model, run, DROPOUT_DRAWS), [tail, 1 - tail], axis=0)
         inside = (run.target_s >= low) & (run.target_s <= high)
         covered.append(float(inside[:-1].mean()))
-        widths.append(float(np.median(np.log((high + EPS) / (low + EPS)))))
-    held_out = held_out_coverage(cross_validate(build, runs), level)
+        widths.append(_log_width(low, high))
+    held_out = cross_validate(build, runs)
+    bands = nested_bands(build, runs, held_out, level)
+    spread = [_log_width(low, high) for low, high in bands.values()]
     return {
         "mc_dropout": {
             "coverage": float(np.mean(covered)),
             "median_log_width": float(np.mean(widths)),
         },
-        "conformal": {"coverage": float(np.mean(list(held_out.values())))},
+        "conformal": {
+            "coverage": float(np.mean(list(coverage_of(bands, held_out).values()))),
+            "median_log_width": float(np.mean(spread)),
+        },
     }

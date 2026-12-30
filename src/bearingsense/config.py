@@ -21,7 +21,6 @@ class Settings(BaseSettings):
     artifacts_dir: Path = Path("artifacts")
     published_dir: Path = Path("published")
     device: str = "auto"
-    log_level: str = "INFO"
     allowed_origins: list[str] = Field(default=["http://localhost:5473"])
     llm_base_url: str = ""
     llm_model: str = ""
@@ -66,8 +65,6 @@ class StrictModel(BaseModel):
 class ExperimentConfig(StrictModel):
     """Options shared by every training and evaluation run."""
 
-    seed: int = 20120
-    jobs: int = Field(default=6, ge=1)
     interval_level: float = Field(default=0.9, gt=0, lt=1)
 
 
