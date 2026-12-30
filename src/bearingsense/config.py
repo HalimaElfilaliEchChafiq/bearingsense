@@ -19,6 +19,7 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
     artifacts_dir: Path = Path("artifacts")
+    published_dir: Path = Path("published")
     device: str = "auto"
     log_level: str = "INFO"
     allowed_origins: list[str] = Field(default=["http://localhost:5473"])
@@ -28,6 +29,12 @@ class Settings(BaseSettings):
     embedding_model: str = ""
     llm_timeout_s: float = 60.0
     web_dir: Path = Path("web/dist")
+
+    @property
+    def console_dir(self) -> Path:
+        """Own results when they exist, otherwise the published ones."""
+        own = (self.artifacts_dir / "assets").exists()
+        return self.artifacts_dir if own else self.published_dir
 
     @property
     def archive(self) -> Path:

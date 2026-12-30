@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Annotated, Any, Final
 
@@ -14,14 +15,14 @@ from bearingsense.data import prepare
 from bearingsense.data.catalog import CUT_WINDOWS, LEARNING_BEARINGS, TEST_BEARINGS
 from bearingsense.data.recording import Recording
 from bearingsense.data.synthetic import SyntheticSpec, generate, generate_fleet
-from bearingsense.experiments import final, report, selection
+from bearingsense.experiments import assistant, benchmark, final, report, selection
 from bearingsense.features import store
 from bearingsense.features.signal import feature_names
 from bearingsense.models.base import Run
 from bearingsense.models.zoo import SELECTED
-from bearingsense.serving.app import State, create_app
+from bearingsense.serving.app import State, create_app, load_state
 from bearingsense.serving.predictor import Predictor
-from bearingsense.serving.store import Asset, display_signals, save_asset
+from bearingsense.serving.store import Asset, display_signals, load_assets, publishable, save_asset
 
 app = typer.Typer(no_args_is_help=True, help="BearingSense command line.")
 data_app = typer.Typer(no_args_is_help=True, help="Get and convert recordings.")
@@ -180,6 +181,42 @@ def sample(experiment: Experiment = DEFAULT_EXPERIMENT) -> None:
         settings.artifacts_dir / "report.json", report.assemble("synthetic", SELECTED, results, {})
     )
     typer.echo(f"Synthetic sample ready in {settings.artifacts_dir}")
+
+
+@app.command("publish")
+def publish() -> None:
+    """Copy the results that may be shared: predictions and spectra, never waveforms."""
+    settings = get_settings()
+    source, target = settings.artifacts_dir, settings.published_dir
+    for asset in load_assets(source / "assets").values():
+        save_asset(target / "assets", publishable(asset))
+    shutil.copytree(source / "model", target / "model", dirs_exist_ok=True)
+    shutil.copy(source / "report.json", target / "report.json")
+    typer.echo(f"Shareable results ready in {target}")
+
+
+@app.command("ask")
+def ask(output: Path) -> None:
+    """Measure the configured assistant on the fixed questions."""
+    settings = get_settings()
+    state = load_state(settings)
+    if state.assistant.model is None:
+        raise typer.BadParameter("Set BEARINGSENSE_LLM_BASE_URL and BEARINGSENSE_LLM_MODEL first.")
+    questions = assistant.load_questions()
+    index = state.assistant.index
+    result = assistant.measure(index, state.assistant.model, questions)
+    result["model"] = settings.llm_model
+    result["retrieval_recall_at_3"] = assistant.retrieval_recall(index, questions)
+    _write_json(output, result)
+    typer.echo(json.dumps({k: v for k, v in result.items() if k != "rows"}, indent=2))
+
+
+@app.command("bench")
+def bench(output: Path = Path("artifacts/benchmark.json"), port: int = 8385) -> None:
+    """Time features, models, the API and the replay on this machine."""
+    result = benchmark.run_all(load_state(get_settings()), port)
+    benchmark.write(result, output)
+    typer.echo(json.dumps(result, indent=2))
 
 
 @app.command("serve")

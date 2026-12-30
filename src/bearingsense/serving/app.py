@@ -163,7 +163,7 @@ def _decode(encoded: str, name: str) -> np.ndarray[tuple[int, ...], np.dtype[np.
 
 def load_state(settings: Settings) -> State:
     """Load assets, report and model from the artifacts folder."""
-    folder = settings.artifacts_dir
+    folder = settings.console_dir
     report_path = folder / "report.json"
     report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {}
     model_dir = folder / "model"

@@ -16,6 +16,8 @@ from bearingsense.serving.timeline import Timeline
 
 TRACE_POINTS: Final = 160
 INT8_MAX: Final = 255
+PUBLISHED_DIGITS: Final = 4
+SPECTRA_STEP: Final = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,12 +58,33 @@ def save_asset(folder: Path, asset: Asset) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     name = asset.timeline.bearing_id
     payload = {"now": asset.now, "timeline": asset.timeline.model_dump()}
-    (folder / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
+    text = json.dumps(payload, separators=(",", ":"))
+    (folder / f"{name}.json").write_text(text, encoding="utf-8")
     np.savez_compressed(
         folder / f"{name}.npz",
         low=asset.signals.low,
         high=asset.signals.high,
         spectra=asset.signals.spectra,
+    )
+
+
+def _shorten(value: Any) -> Any:
+    if isinstance(value, float):
+        return float(f"{value:.{PUBLISHED_DIGITS}g}")
+    if isinstance(value, list):
+        return [_shorten(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _shorten(item) for key, item in value.items()}
+    return value
+
+
+def publishable(asset: Asset) -> Asset:
+    """Copy without any waveform: results may be shared, the recordings may not."""
+    empty = np.empty((asset.timeline.length, 0), dtype=np.float16)
+    return Asset(
+        Timeline.model_validate(_shorten(asset.timeline.model_dump())),
+        Signals(empty, empty, asset.signals.spectra // SPECTRA_STEP * SPECTRA_STEP),
+        asset.now,
     )
 
 

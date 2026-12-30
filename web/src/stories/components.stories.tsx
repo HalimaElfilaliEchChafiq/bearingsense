@@ -79,6 +79,7 @@ export const Loading: Story = { render: () => <Skeleton height={46} /> };
 export const TraceQuiet: Story = {
   render: () => <Trace low={[-0.4, -0.3, -0.5]} high={[0.4, 0.5, 0.3]} />,
 };
+export const TraceWithoutRecording: Story = { render: () => <Trace low={[]} high={[]} /> };
 export const TraceWithImpulse: Story = {
   render: () => <Trace low={[-1, -18, -2]} high={[1, 21, 2]} />,
 };

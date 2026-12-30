@@ -11,10 +11,11 @@ from starlette.websockets import WebSocketDisconnect
 from bearingsense import cli
 from bearingsense.config import Settings
 from bearingsense.data.synthetic import SyntheticSpec, generate
+from bearingsense.experiments import benchmark
 from bearingsense.models.artifacts import ArtifactError
 from bearingsense.serving.app import State, create_app, load_state
 from bearingsense.serving.predictor import Predictor
-from bearingsense.serving.store import save_asset
+from bearingsense.serving.store import publishable, save_asset
 
 ROOT = Path(__file__).parents[2]
 
@@ -198,3 +199,33 @@ def test_web_types_follow_the_api(state):
     assert committed == json.loads(json.dumps(current)), (
         "Run `bearingsense openapi web/openapi.json`"
     )
+
+
+def test_published_results_carry_no_waveform(state, tmp_path):
+    asset = state.assets["Bearing1_3"]
+    save_asset(tmp_path / "assets", publishable(asset))
+    settings = Settings(artifacts_dir=tmp_path / "absent", published_dir=tmp_path, web_dir="absent")
+    restored = load_state(settings).assets["Bearing1_3"]
+    assert restored.signals.low.size == restored.signals.high.size == 0
+    assert restored.timeline.life_s == pytest.approx(asset.timeline.life_s, rel=1e-3)
+    assert np.abs(restored.signals.spectra - asset.signals.spectra.astype(int)).max() < 8
+    client = TestClient(create_app(settings, State(assets={"Bearing1_3": restored})))
+    with client.websocket_connect("/api/replay/Bearing1_3") as socket:
+        assert socket.receive_json()["low"] == []
+
+
+def test_own_results_win_over_the_published_ones(tmp_path):
+    settings = Settings(artifacts_dir=tmp_path / "own", published_dir=tmp_path / "published")
+    assert settings.console_dir == settings.published_dir
+    (settings.artifacts_dir / "assets").mkdir(parents=True)
+    assert settings.console_dir == settings.artifacts_dir
+
+
+def test_replay_is_smooth_over_a_real_socket(state):
+    with benchmark.Service(state, 8391) as service:
+        rate = benchmark.replay_rate(service.url, "Bearing1_3", seconds=1)
+    assert rate["updates_per_second"] >= 30
+
+
+def test_benchmark_request_is_accepted(client):
+    assert client.post("/api/predict", json=benchmark.request_body(20)).status_code == 200

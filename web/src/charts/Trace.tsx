@@ -21,6 +21,9 @@ export function Trace({ low, high }: Props) {
     const bottom = low.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).reverse();
     return top.length > 0 ? `M${[...top, ...bottom].join('L')}Z` : '';
   }, [low, high, limit]);
+  if (high.length === 0) {
+    return <p className="muted">The waveform appears once the recordings are downloaded.</p>;
+  }
   return (
     <figure>
       <svg

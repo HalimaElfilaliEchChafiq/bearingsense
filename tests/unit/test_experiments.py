@@ -16,7 +16,7 @@ from bearingsense.data.catalog import (
 )
 from bearingsense.data.synthetic import SyntheticSpec, generate
 from bearingsense.evaluation.protocol import LeakageError
-from bearingsense.experiments import final, report, selection
+from bearingsense.experiments import benchmark, final, report, selection
 from bearingsense.models.classical import (
     ExponentialWear,
     GradientBoosting,
@@ -28,6 +28,7 @@ from bearingsense.models.classical import (
 from bearingsense.models.explain import Explainer, tree_members
 from bearingsense.models.inputs import tabular
 from bearingsense.models.zoo import Blend
+from bearingsense.serving.app import State
 from bearingsense.serving.predictor import Predictor
 
 FEATURES = Predictor.features_only()
@@ -213,3 +214,19 @@ def test_sample_command_needs_no_download(quick, monkeypatch, tmp_path):
     assert document["origin"] == "synthetic"
     assert document["test"] == {}
     assert len(list((settings.artifacts_dir / "assets").glob("*.npz"))) == 5
+
+
+def test_latency_percentiles_are_ordered():
+    calls = []
+    result = benchmark.percentiles(lambda: calls.append(1), repeats=20)
+    assert len(calls) == 21
+    assert 0 <= result["p50_ms"] <= result["p95_ms"] <= result["p99_ms"]
+
+
+def test_benchmark_needs_a_model():
+    with pytest.raises(ValueError, match="installed model"):
+        benchmark.run_all(State(), 0)
+
+
+def test_feature_speed_is_positive():
+    assert benchmark.feature_speed(windows=40)["ms_per_window"] > 0

@@ -36,7 +36,6 @@ bearingsense = "bearingsense.cli:app"
 cpu = ["torch==2.16.0"]
 gpu = ["torch==2.16.0"]
 train = ["captum", "mlflow", "optuna", "shap", "matplotlib"]
-foundation = ["chronos-forecasting"]
 
 [dependency-groups]
 dev = [
@@ -118,3 +117,7 @@ markers = ["real_data: needs the downloaded recordings"]
 [tool.coverage.run]
 branch = true
 source = ["bearingsense"]
+
+[tool.bandit]
+# B404, B603, B607: only git is started, with fixed arguments. B406: text is escaped, no XML is parsed.
+skips = ["B404", "B406", "B603", "B607"]
