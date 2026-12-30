@@ -59,16 +59,16 @@ Forty-eight fixed questions cover alerts, planning, maintenance steps, damaged p
 
 | Model | On topic | First draft accepted | Rule-breaking answers delivered | Median | 95th percentile | Graphics memory in use |
 |---|---|---|---|---|---|---|
-| **Qwen3.5 4B (recommended)** | 46 of 48 | 44 | 0 | 1.1 s | 2.3 s | 5.9 GB |
-| Gemma 4 E4B | 46 of 48 | 46 | 0 | 0.7 s | 0.9 s | 6.7 GB |
-| Qwen3.5 9B | 46 of 48 | 46 | 0 | 3.2 s | 4.4 s | 7.4 GB |
-| Ministral 3 3B | 45 of 48 | 44 | 0 | 1.0 s | 1.5 s | 5.6 GB |
+| **Qwen3.5 4B (recommended)** | 46 of 48 | 44 | 0 | 1.1 s | 2.4 s | 5.9 GB |
+| Gemma 4 E4B | 45 of 48 | 45 | 0 | 0.7 s | 0.9 s | 6.7 GB |
+| Qwen3.5 9B | 46 of 48 | 46 | 0 | 2.9 s | 4.4 s | 7.4 GB |
+| Ministral 3 3B | 45 of 48 | 44 | 0 | 1.0 s | 1.6 s | 5.6 GB |
 
 Command: `uv run bearingsense ask result.json`, on an RTX 5060 Laptop GPU with 8 GB. The memory column counts everything on the card, including the embedding model and the desktop.
 
 The four models tie on quality. The rule for a tie is to keep at least 1.5 GB of graphics memory free, which excludes Gemma 4 E4B and Qwen3.5 9B. Qwen3.5 4B was kept over Ministral 3 3B for one more answer on topic, a difference that chance can explain.
 
-The zero in the fourth column needs care. The same rules check the drafts and count the violations, so it shows that the filter works as written, not that every answer is good. A reading of all 48 answers of Qwen3.5 4B found two weak ones, "You can run for 21 min" and a plain "Yes" to a question the data cannot answer. The filter now refuses promised running times and answers that start with "yes", and the table was measured with these rules.
+The zero in the fourth column needs care. The same rules check the drafts and count the violations, so it shows that the filter works as written, not that every answer is good. A reading of all 48 answers of Qwen3.5 4B found two weak ones, "You can run for 21 min" and a plain "Yes" to a question the data cannot answer. The filter therefore refuses promised running times, answers that start with "yes", and a duration that belongs to another measurement than the words say. The table was measured with these rules.
 
 The notes are found with words and embeddings together. An expected note is among the first three for 93 % of the questions, against 78 % with words alone. BGE-M3 reached the same 93 % and is twice as large.
 
