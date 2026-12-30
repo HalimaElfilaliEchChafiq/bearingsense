@@ -198,7 +198,7 @@ For a GPU, use `make setup GPU=1` or `./scripts/setup.ps1 -Gpu`. If PowerShell r
 
 ## Tests and quality
 
-The Python code has 345 tests, and they cover 95 % of its lines and 90 % of its branches. The console has 28 unit tests, 11 journeys in a real browser and 16 component states checked for accessibility. Every change also runs strict types, linters, a secret scan and vulnerability scans. All tests use synthetic bearings, so they need no download.
+The Python code has 349 tests, and they cover 95 % of its lines and 90 % of its branches. The console has 28 unit tests, 11 journeys in a real browser and 16 component states checked for accessibility. Every change also runs strict types, linters, a secret scan and vulnerability scans. All tests use synthetic bearings, so they need no download.
 
 ## Project structure
 

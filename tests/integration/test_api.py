@@ -46,6 +46,25 @@ def test_health_and_security_headers(client):
     assert response.headers["x-content-type-options"] == "nosniff"
 
 
+@pytest.mark.parametrize("reply", [None, [], {"data": []}, {"error": "no such model"}])
+def test_service_starts_without_a_working_embedding_server(monkeypatch, tmp_path, reply):
+    def post(self, url, **options):
+        request = httpx.Request("POST", f"http://localhost{url}")
+        if reply is None:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200, json=reply, request=request)
+
+    monkeypatch.setattr(httpx.Client, "post", post)
+    settings = Settings(
+        console_dir=tmp_path,
+        llm_base_url="http://localhost:9/v1",
+        llm_model="model",
+        embedding_model="embedder",
+    )
+    state = load_state(settings)
+    assert state.assistant.index.embedder is None
+
+
 def test_fleet_lists_the_most_urgent_first(client):
     fleet = client.get("/api/fleet").json()
     assert fleet["origin"] == "synthetic"

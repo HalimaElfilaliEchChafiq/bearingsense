@@ -15,6 +15,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Any, Final
 
+import httpx
 import numpy as np
 import structlog
 from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket
@@ -187,7 +188,7 @@ def load_state(settings: Settings) -> State:
     notes = load_notes()
     try:
         index = NoteIndex(notes, embedder)
-    except Exception as error:
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
         log.warning("embeddings_unavailable", error=type(error).__name__)
         index = NoteIndex(notes)
     return State(
