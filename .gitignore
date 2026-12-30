@@ -1,0 +1,63 @@
+# Local working material
+CLAUDE.md
+AGENTS.md
+.mission/
+.claude/
+.agents/
+skills-lock.json
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Data, models and results
+/data/
+/artifacts/
+mlruns/
+mlartifacts/
+*.parquet
+*.pkl
+*.pt
+*.onnx
+*.gguf
+*.zip
+*.7z
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage*
+htmlcov/
+/dist/
+/build/
+*.egg-info/
+mutants/
+
+# Web
+node_modules/
+.pnpm-store/
+web/dist/
+storybook-static/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Media
+*.mp4
+*.webm
+*.gif
+*.wav
+*.mp3
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
