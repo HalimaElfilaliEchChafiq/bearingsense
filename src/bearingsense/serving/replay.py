@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+from collections.abc import Awaitable, Callable
 from typing import Final, Literal
 
+import anyio
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError
 
@@ -100,14 +103,13 @@ async def stream(socket: WebSocket, asset: Asset, start: int, speed: float) -> N
             due = max(due + 1 / FRAMES_PER_SECOND, now)
             await asyncio.sleep(due - now)
 
-    tasks = [asyncio.create_task(listen()), asyncio.create_task(send())]
-    try:
-        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in done:
-            error = task.exception()
-            if error is not None and not isinstance(error, WebSocketDisconnect | RuntimeError):
-                raise error
-    finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+    async with anyio.create_task_group() as tasks:
+
+        async def until_gone(work: Callable[[], Awaitable[None]]) -> None:
+            # Starlette raises RuntimeError when a frame meets a socket that just closed.
+            with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+                await work()
+            tasks.cancel_scope.cancel()
+
+        tasks.start_soon(until_gone, listen)
+        tasks.start_soon(until_gone, send)

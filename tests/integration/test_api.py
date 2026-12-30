@@ -1,4 +1,5 @@
 import base64
+import importlib
 import json
 
 import numpy as np
@@ -6,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from bearingsense import cli
 from bearingsense.config import Settings
 from bearingsense.data.synthetic import SyntheticSpec, generate
 from bearingsense.models.artifacts import ArtifactError
@@ -165,3 +167,23 @@ def test_damaged_model_files_are_refused(tmp_path, predictor):
         Predictor.load(tmp_path)
     with pytest.raises(ArtifactError, match="No model"):
         Predictor.load(tmp_path / "absent")
+
+
+def test_console_addresses_open_directly(state, tmp_path):
+    (tmp_path / "index.html").write_text("<title>console</title>", encoding="utf-8")
+    with TestClient(create_app(Settings(web_dir=tmp_path), state)) as console:
+        for page in ("/", "/lab", "/bearings/Bearing1_3"):
+            assert "console" in console.get(page).text
+        assert console.get("/assets/missing.js").status_code == 404
+        assert console.get("/api/unknown").status_code == 404
+
+
+def test_serve_command_points_at_the_application(monkeypatch):
+    started = {}
+    monkeypatch.setattr(
+        cli.uvicorn, "run", lambda target, **options: started.update(options, target=target)
+    )
+    cli.serve(port=9000)
+    module, name = started["target"].split(":")
+    assert callable(getattr(importlib.import_module(module), name))
+    assert (started["host"], started["port"]) == ("127.0.0.1", 9000)

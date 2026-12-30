@@ -28,6 +28,7 @@ features_app = typer.Typer(no_args_is_help=True, help="Compute signal features."
 app.add_typer(data_app, name="data")
 app.add_typer(features_app, name="features")
 
+APPLICATION: Final = "bearingsense.serving.app:create_app"
 DEFAULT_EXPERIMENT: Final = Path("configs/experiment.yaml")
 SAMPLE_LIVES: Final = (
     ("Bearing1_1", 260, 0.62), ("Bearing1_2", 180, 0.55), ("Bearing2_1", 230, 0.70),
@@ -183,4 +184,4 @@ def sample(experiment: Experiment = DEFAULT_EXPERIMENT) -> None:
 @app.command("serve")
 def serve(host: str = "127.0.0.1", port: int = 8380) -> None:
     """Start the API and the console."""
-    uvicorn.run("bearingsense.serving.app:from_environment", factory=True, host=host, port=port)
+    uvicorn.run(APPLICATION, factory=True, host=host, port=port)

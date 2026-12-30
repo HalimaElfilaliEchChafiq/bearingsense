@@ -14,6 +14,10 @@ from bearingsense.models.zoo import BASELINES, LABELS
 
 log = structlog.get_logger(__name__)
 
+SYNTHETIC_PROTOCOL: Final = (
+    "Generated signals that only show how the product works. Each of six generated lives was "
+    "left out in turn; these numbers say nothing about real bearings."
+)
 PROTOCOL: Final = (
     "Every choice was made by leaving out one of the six learning bearings at a time. "
     "The eleven official test bearings were evaluated once, after the choices were fixed."
@@ -59,7 +63,7 @@ def assemble(
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": code_version(),
         "hardware": hardware(),
-        "protocol": PROTOCOL,
+        "protocol": PROTOCOL if test else SYNTHETIC_PROTOCOL,
         "final": {"name": final, "label": LABELS.get(final, final)},
         "models": [
             {

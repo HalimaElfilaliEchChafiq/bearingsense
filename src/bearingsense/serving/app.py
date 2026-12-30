@@ -10,6 +10,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Any, Final
 
@@ -20,6 +21,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Scope
 
 from bearingsense.config import Settings, get_settings
 from bearingsense.copilot.assistant import DEFAULT_QUESTION, Answer, Assistant, OpenAICompatible
@@ -128,6 +131,20 @@ class Health(BaseModel):
     bearings: int
     model: str | None
     language_model: bool
+
+
+class Console(StaticFiles):
+    """Built console; its page addresses all answer with the same document."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        """Serve a file, or the console itself for one of its page addresses."""
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as error:
+            page = not Path(path).suffix and not path.startswith("api")
+            if error.status_code != HTTPStatus.NOT_FOUND or not page:
+                raise
+            return await super().get_response("index.html", scope)
 
 
 def _decode(encoded: str, name: str) -> np.ndarray[tuple[int, ...], np.dtype[np.float32]]:
@@ -362,5 +379,5 @@ def create_app(settings: Settings | None = None, state: State | None = None) -> 
 
     web = Path(config.web_dir)
     if web.is_dir():
-        app.mount("/", StaticFiles(directory=web, html=True), name="web")
+        app.mount("/", Console(directory=web, html=True), name="web")
     return app
