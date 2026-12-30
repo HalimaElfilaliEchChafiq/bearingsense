@@ -26,7 +26,7 @@ test: ## unit and integration tests with coverage
 	cd web && pnpm test
 
 e2e: ## journeys in a real browser
-	cd web && pnpm e2e && pnpm build-storybook && pnpm test:stories
+	cd web && pnpm exec playwright install chromium && pnpm e2e && pnpm build-storybook && pnpm test:stories
 
 bench: ## time features, models, the API and the replay
 	uv run --no-sync bearingsense bench
