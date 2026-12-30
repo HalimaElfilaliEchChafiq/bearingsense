@@ -183,6 +183,12 @@
   font-weight: 500;
   color: var(--muted);
 }
+/* Fixed columns: the table keeps its place when the text font arrives. */
+@media (min-width: 1200px) {
+  .errors .table {
+    table-layout: fixed;
+  }
+}
 @media (max-width: 960px) {
   .page {
     gap: var(--space-8);
