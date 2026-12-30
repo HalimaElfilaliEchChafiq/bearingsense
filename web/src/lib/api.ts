@@ -56,6 +56,10 @@ export const api = {
     }),
   workOrder: (id: string, window: number) =>
     post<WorkOrder>(`/api/bearings/${encodeURIComponent(id)}/work-order`, { window }),
-  workOrderPdf: (id: string, window: number) =>
-    `/api/bearings/${encodeURIComponent(id)}/work-order.pdf?window=${window}`,
+  /** The creation time keeps the number of the draft on the printed page. */
+  workOrderPdf: (id: string, window: number, createdAt: string) =>
+    `/api/bearings/${encodeURIComponent(id)}/work-order.pdf?${new URLSearchParams({
+      window: String(window),
+      created_at: createdAt,
+    }).toString()}`,
 };

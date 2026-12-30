@@ -45,6 +45,13 @@
   button,
   input,
   select,
+  textarea,
+  a {
+    touch-action: manipulation;
+  }
+  button,
+  input,
+  select,
   textarea {
     font: inherit;
     color: inherit;

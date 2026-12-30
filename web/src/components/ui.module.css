@@ -68,7 +68,32 @@
   gap: 0 var(--space-3);
 }
 .interval strong {
+  font-size: var(--text-18);
   font-weight: 640;
+  line-height: 1.2;
+}
+.values {
+  align-items: baseline;
+}
+.beyond {
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  color: var(--accent-ink);
+  transform: translateY(-50%);
+}
+.axis {
+  position: relative;
+  display: block;
+  height: 16px;
+  font-size: var(--text-12);
+}
+.axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.axis span:first-child {
+  transform: none;
 }
 .track {
   position: relative;
@@ -112,8 +137,8 @@
   background: var(--accent);
   border-radius: 2px;
 }
-.fill[data-direction='longer'] {
-  background: var(--context);
+.driver svg {
+  vertical-align: -2px;
 }
 .notice {
   display: grid;

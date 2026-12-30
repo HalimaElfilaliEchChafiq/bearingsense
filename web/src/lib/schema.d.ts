@@ -473,6 +473,11 @@ export interface components {
              * @default The damaged part cannot be identified from this data.
              */
             limitation: string;
+            /**
+             * Reliability
+             * @default
+             */
+            reliability: string;
             /** Sources */
             sources: string[];
             /**
@@ -699,6 +704,8 @@ export interface operations {
         parameters: {
             query: {
                 window: number;
+                /** @description Time of the draft, to keep its number */
+                created_at?: string | null;
             };
             header?: never;
             path: {

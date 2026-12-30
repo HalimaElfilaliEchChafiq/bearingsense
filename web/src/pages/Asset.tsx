@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { ranges } from '@/charts/sheet';
 import { StripSheet } from '@/charts/StripSheet';
 import { Trace } from '@/charts/Trace';
 import { Assistant } from '@/components/Assistant';
@@ -10,7 +11,7 @@ import { Drivers } from '@/components/Drivers';
 import { Failure, Skeleton } from '@/components/Notice';
 import { Status } from '@/components/Status';
 import { api, type AssetDetail, type Driver, type Timeline } from '@/lib/api';
-import { bearingName, clock, duration, percent, times } from '@/lib/format';
+import { bearingName, clock, duration, percent } from '@/lib/format';
 import { useReplay } from '@/lib/replay';
 import styles from './Asset.module.css';
 
@@ -52,13 +53,14 @@ function Monitor({ detail }: { detail: AssetDetail }) {
   const report = useQuery({ queryKey: ['report'], queryFn: api.report, staleTime: Infinity });
   const coverage = report.data?.test?.coverage;
   const [speed, setSpeed] = useState<number>(600);
-  const [showActual, setShowActual] = useState(true);
+  const [showActual, setShowActual] = useState(false);
   const replay = useReplay(line.bearing_id, now, 600);
   const pen = replay.frame?.window ?? now;
   const playing = replay.frame?.playing ?? false;
   const period = line.period_s;
   const last = line.life_s.length - 1;
   const ended = pen >= last;
+  const axis = ranges(line, pen, false);
   const stage = line.stage[pen] ?? 'healthy';
 
   const toggle = () => {
@@ -101,39 +103,6 @@ function Monitor({ detail }: { detail: AssetDetail }) {
         <span className="muted">
           {line.speed_rpm} rpm, {line.load_n} N
         </span>
-        <div className={styles.controls}>
-          <IconButton
-            label="Restart the replay"
-            onClick={() => {
-              replay.seek(0);
-            }}
-          >
-            <RotateCcw size={16} aria-hidden />
-          </IconButton>
-          <IconButton label={playing ? 'Pause' : 'Play'} onClick={toggle}>
-            {playing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}
-          </IconButton>
-          <label className={styles.speed}>
-            <span className="visually-hidden">Replay speed</span>
-            <select
-              value={speed}
-              onChange={(event) => {
-                const next = Number(event.target.value);
-                setSpeed(next);
-                replay.setSpeed(next);
-              }}
-            >
-              {SPEEDS.map((s) => (
-                <option key={s} value={s}>
-                  {s} times faster
-                </option>
-              ))}
-            </select>
-          </label>
-          <output className={styles.clock} aria-label="Running time">
-            {clock(pen * period)}
-          </output>
-        </div>
       </header>
 
       {replay.connection === 'lost' && (
@@ -158,14 +127,51 @@ function Monitor({ detail }: { detail: AssetDetail }) {
             <input
               type="range"
               min={0}
-              max={last}
+              max={Math.round(axis.total / period)}
               value={pen}
               aria-label="Moment in the test"
               aria-valuetext={clock(pen * period)}
               onChange={(event) => {
-                replay.seek(Number(event.target.value));
+                replay.seek(Math.min(Number(event.target.value), last));
               }}
             />
+            <div className={styles.controls}>
+              <IconButton
+                label="Restart the replay"
+                onClick={() => {
+                  replay.seek(0);
+                }}
+              >
+                <RotateCcw size={16} aria-hidden />
+              </IconButton>
+              <IconButton label={playing ? 'Pause' : 'Play'} onClick={toggle}>
+                {playing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}
+              </IconButton>
+              <label className={styles.speed}>
+                <span className="visually-hidden">Replay speed</span>
+                <select
+                  name="speed"
+                  value={speed}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    setSpeed(next);
+                    replay.setSpeed(next);
+                  }}
+                >
+                  {SPEEDS.map((s) => (
+                    <option key={s} value={s}>
+                      {s} times faster
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className={styles.clock}>
+                <span className="muted" aria-hidden>
+                  Running time
+                </span>
+                <output aria-label="Running time">{clock(pen * period)}</output>
+              </span>
+            </div>
             {line.actual_s && (
               <label className={styles.check}>
                 <input
@@ -176,7 +182,7 @@ function Monitor({ detail }: { detail: AssetDetail }) {
                   }}
                 />
                 <span className={styles.key} aria-hidden />
-                Show the true remaining life
+                Show the true remaining life, known only afterwards
               </label>
             )}
             <span className="muted">Accelerated laboratory test</span>
@@ -196,22 +202,19 @@ function Monitor({ detail }: { detail: AssetDetail }) {
             )}
             {coverage && (
               <p className={styles.caution}>
-                On test bearings, the truth fell inside such bands {percent(coverage.measured)} of
-                the time, not {percent(coverage.nominal)}.
+                This band is designed to hold the truth {percent(coverage.nominal)} of the time. On
+                the test bearings it held it {percent(coverage.measured)} of the time.
               </p>
             )}
           </section>
+          <Assistant bearingId={line.bearing_id} window={pen} paused={!playing} />
           <section>
             <h2>Vibration now</h2>
             <Trace low={replay.frame?.low ?? []} high={replay.frame?.high ?? []} />
             <p className={styles.reading}>
               <span className="muted">Level</span>
-              <span className="data">{times(line.level_ratio[pen] ?? 0)} the start</span>
+              <span className="data">{(line.level_ratio[pen] ?? 0).toFixed(1)}× the start</span>
             </p>
-          </section>
-          <section>
-            <h2>What weighed most</h2>
-            <Drivers drivers={driversAt(line, pen)} />
           </section>
           <section>
             <h2>Events</h2>
@@ -228,7 +231,10 @@ function Monitor({ detail }: { detail: AssetDetail }) {
               </ol>
             )}
           </section>
-          <Assistant bearingId={line.bearing_id} window={pen} paused={!playing} />
+          <section>
+            <h2>What weighed most</h2>
+            <Drivers drivers={driversAt(line, pen)} />
+          </section>
         </aside>
       </div>
     </div>

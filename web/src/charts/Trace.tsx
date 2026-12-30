@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { linear } from '@/lib/scale';
+import styles from './small.module.css';
 
 interface Props {
   low: readonly number[];
@@ -28,15 +29,22 @@ export function Trace({ low, high }: Props) {
     <figure>
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        className={styles.trace}
         width="100%"
         role="img"
         aria-label={`Vibration during one tenth of a second, peak ${peak.toFixed(1)} g`}
       >
         <line x1="0" x2={WIDTH} y1={HEIGHT / 2} y2={HEIGHT / 2} stroke="var(--rule)" />
+        <text x="0" y="10">
+          +{limit} g
+        </text>
+        <text x="0" y={HEIGHT - 3}>
+          -{limit} g
+        </text>
         <path d={path} fill="var(--ink)" stroke="var(--ink)" strokeWidth="0.6" />
       </svg>
       <figcaption className="muted data" style={{ fontSize: 'var(--text-12)' }}>
-        0.1 s, scale {limit} g
+        One snapshot, 0.1 s
       </figcaption>
     </figure>
   );

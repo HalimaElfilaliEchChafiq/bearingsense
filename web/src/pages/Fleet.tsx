@@ -1,24 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Drivers } from '@/components/Drivers';
-import { Interval } from '@/components/Interval';
+import { Interval, IntervalAxis } from '@/components/Interval';
 import { Failure, Notice, Skeleton } from '@/components/Notice';
 import { Sparkline } from '@/components/Sparkline';
 import { stageLabel, Status } from '@/components/Status';
 import { api, type FleetRow, type Stage } from '@/lib/api';
-import { bearingName, clock, duration, times } from '@/lib/format';
+import { bearingName, duration, PERIOD_S, times } from '@/lib/format';
 import styles from './Fleet.module.css';
 
 const STAGES: readonly Stage[] = ['critical', 'degrading', 'healthy'];
 const URGENCY: Record<Stage, number> = { critical: 0, degrading: 1, healthy: 2 };
 
 const COLUMNS = {
-  urgency: { label: 'Status', value: (r: FleetRow) => URGENCY[r.stage] * 1e7 + r.low_s },
+  urgency: {
+    label: 'Status and main sign',
+    value: (r: FleetRow) => URGENCY[r.stage] * 1e7 + r.low_s,
+  },
   name: { label: 'Bearing', value: (r: FleetRow) => r.bearing_id },
   life: { label: 'Time left and band', value: (r: FleetRow) => r.life_s },
-  level: { label: 'Vibration level', value: (r: FleetRow) => r.level_ratio },
+  level: { label: 'Vibration vs start', value: (r: FleetRow) => r.level_ratio },
   running: { label: 'Running time', value: (r: FleetRow) => r.now },
 } as const;
 type ColumnKey = keyof typeof COLUMNS;
@@ -30,6 +33,19 @@ export function sortRows(rows: readonly FleetRow[], key: ColumnKey, descending: 
     const [x, y] = [value(a), value(b)];
     return sign * (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y));
   });
+}
+
+const FALLEN = 1.5;
+
+/** Whether the vibration was clearly higher before: an alert then looks odd without a note. */
+export function fallen(row: FleetRow): boolean {
+  return row.stage !== 'healthy' && Math.max(...row.trend) > FALLEN * row.level_ratio;
+}
+
+/** The strongest sign that shortens the estimate, which is what a warning rests on. */
+function MainSign({ row }: { row: FleetRow }) {
+  const sign = row.drivers.find((driver) => driver.direction === 'shorter');
+  return sign ? <span className={styles.sub}>{sign.sign}</span> : null;
 }
 
 export function headline(rows: readonly FleetRow[]): string {
@@ -63,12 +79,12 @@ export function Fleet() {
       ),
     [all, stage, sort],
   );
-  const lifeMax = Math.max(3600, ...all.map((r) => Math.min(r.high_s, 6 * r.life_s)));
+  const lifeMax = Math.ceil(Math.max(1, ...all.map((r) => (1.5 * r.life_s) / 3600))) * 3600;
   const levelMax = Math.max(2, ...all.flatMap((r) => r.trend));
 
   if (fleet.isError) return <Failure error={fleet.error} onRetry={() => void fleet.refetch()} />;
 
-  const header = (key: ColumnKey) => {
+  const header = (key: ColumnKey, axis?: ReactNode) => {
     const active = sort.key === key;
     const Arrow = sort.descending ? ArrowDown : ArrowUp;
     return (
@@ -83,6 +99,7 @@ export function Fleet() {
           {COLUMNS[key].label}
           {active && <Arrow size={13} aria-hidden />}
         </button>
+        {axis}
       </th>
     );
   };
@@ -92,7 +109,7 @@ export function Fleet() {
       <header className={styles.head}>
         <div>
           <h1>Which bearing first?</h1>
-          <p className="muted">{fleet.data ? headline(all) : 'Reading the fleet'}</p>
+          <p className="muted">{fleet.data ? headline(all) : 'Reading the fleet…'}</p>
         </div>
         <fieldset className={styles.filter}>
           <legend className="visually-hidden">Show</legend>
@@ -127,15 +144,23 @@ export function Fleet() {
         </Notice>
       ) : (
         <div className={styles.scroll}>
+          <div className={styles.phoneAxis}>
+            <span className="muted">Time left and band</span>
+            <IntervalAxis max={lifeMax} />
+          </div>
           <table className={styles.table}>
             <thead>
               <tr>
                 {header('urgency')}
                 {header('name')}
-                {header('life')}
+                {header('life', <IntervalAxis max={lifeMax} />)}
                 {header('level')}
-                <th scope="col">Trend since start</th>
-                <th scope="col">Last event</th>
+                <th scope="col">
+                  <span className={styles.plain}>Trend since start</span>
+                </th>
+                <th scope="col">
+                  <span className={styles.plain}>Last event</span>
+                </th>
                 {header('running')}
               </tr>
             </thead>
@@ -149,6 +174,7 @@ export function Fleet() {
                 >
                   <td>
                     <Status stage={row.stage} />
+                    {row.stage !== 'healthy' && <MainSign row={row} />}
                   </td>
                   <td>
                     <Link
@@ -172,7 +198,14 @@ export function Fleet() {
                   <td>
                     <Interval life={row.life_s} low={row.low_s} high={row.high_s} max={lifeMax} />
                   </td>
-                  <td className="data">{times(row.level_ratio)}</td>
+                  <td>
+                    <span className="data">{row.level_ratio.toFixed(1)}×</span>
+                    {fallen(row) && (
+                      <span className={styles.sub}>
+                        down from {Math.max(...row.trend).toFixed(1)}×
+                      </span>
+                    )}
+                  </td>
                   <td>
                     <Sparkline
                       values={row.trend}
@@ -185,14 +218,14 @@ export function Fleet() {
                       <>
                         {row.last_event.text.split(':')[0]}
                         <span className={styles.sub}>
-                          {duration((row.now - row.last_event.window) * 10)} ago
+                          {duration((row.now - row.last_event.window) * PERIOD_S)} ago
                         </span>
                       </>
                     ) : (
-                      <span className="muted">None</span>
+                      <span className={`muted ${styles.none ?? ''}`}>None</span>
                     )}
                   </td>
-                  <td className="data">{clock(row.now * 10)}</td>
+                  <td className="data">{duration(row.now * PERIOD_S)}</td>
                 </tr>
               ))}
             </tbody>

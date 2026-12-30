@@ -34,9 +34,10 @@ export function IconButton({ label, children, ...rest }: IconProps) {
   );
 }
 
+/** The main action of its panel, as a link. */
 export function ButtonLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a className={styles.button} href={href} target="_blank" rel="noreferrer">
+    <a className={styles.button} data-kind="primary" href={href} target="_blank" rel="noreferrer">
       {children}
     </a>
   );

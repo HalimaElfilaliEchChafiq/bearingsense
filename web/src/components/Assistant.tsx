@@ -2,10 +2,12 @@ import { useMutation } from '@tanstack/react-query';
 import { FileText } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 import { api, type Answer } from '@/lib/api';
-import { bearingName, clock } from '@/lib/format';
+import { bearingName, clock, PERIOD_S } from '@/lib/format';
 import { Button, ButtonLink } from './Button';
 import { Failure, Skeleton } from './Notice';
 import styles from './Assistant.module.css';
+
+const EVIDENCE_SHOWN = 5;
 
 interface Props {
   bearingId: string;
@@ -38,9 +40,11 @@ export function Assistant({ bearingId, window, paused }: Props) {
         </label>
         <input
           id="question"
+          name="question"
+          autoComplete="off"
           value={question}
           maxLength={500}
-          placeholder="Ask, or leave empty for an explanation"
+          placeholder="Ask, or leave empty for an explanation…"
           onChange={(event) => {
             setQuestion(event.target.value);
           }}
@@ -53,7 +57,7 @@ export function Assistant({ bearingId, window, paused }: Props) {
       <div aria-live="polite" className={styles.result}>
         {explain.isPending && (
           <div className={styles.wait}>
-            <p className="muted">Reading the measurements and the notes</p>
+            <p className="muted">Reading the measurements and the notes…</p>
             <Skeleton height={14} />
             <Skeleton height={14} width="80%" />
           </div>
@@ -77,7 +81,7 @@ export function Assistant({ bearingId, window, paused }: Props) {
           disabled={!paused || order.isPending}
         >
           <FileText size={15} aria-hidden />
-          Draft a work order
+          {order.data ? 'Draft it again' : 'Draft a work order'}
         </Button>
         {!paused && <span className="muted">Pause the replay first</span>}
       </div>
@@ -90,23 +94,48 @@ export function Assistant({ bearingId, window, paused }: Props) {
         />
       )}
       {order.data && (
-        <article className={styles.draft} aria-label="Draft work order">
+        <article
+          key={order.data.order.number}
+          className={styles.draft}
+          aria-label="Draft work order"
+          ref={(element) => {
+            element?.scrollIntoView({ block: 'nearest' });
+          }}
+        >
           <header>
-            <strong className="data">{order.data.order.number}</strong>
-            <span>Draft for a technician to approve</span>
+            <h3>Work order, {bearingName(order.data.order.bearing_id)}</h3>
+            <span className={styles.priority} data-priority={order.data.order.priority}>
+              {order.data.order.priority}
+            </span>
           </header>
-          <p>
-            {bearingName(order.data.order.bearing_id)}. {order.data.order.summary}
-          </p>
-          <p>
-            <strong>{order.data.order.deadline}</strong>
-          </p>
+          <p className={styles.deadline}>{order.data.order.deadline}</p>
+          <p>{order.data.order.summary}</p>
+          {order.data.order.reliability && <p className="muted">{order.data.order.reliability}</p>}
+          <dl>
+            {order.data.order.evidence.slice(0, EVIDENCE_SHOWN).map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd className="data">{value}</dd>
+              </div>
+            ))}
+          </dl>
           <ol>
             {order.data.order.tasks.map((task) => (
               <li key={task}>{task}</li>
             ))}
           </ol>
-          <ButtonLink href={api.workOrderPdf(bearingId, order.data.at)}>Open the PDF</ButtonLink>
+          <footer>
+            <ButtonLink
+              href={api.workOrderPdf(bearingId, order.data.at, order.data.order.created_at)}
+            >
+              Open the PDF
+            </ButtonLink>
+            <span className="muted">
+              Draft for a technician to approve
+              <br />
+              <span className="data">{order.data.order.number}</span>
+            </span>
+          </footer>
         </article>
       )}
     </section>
@@ -117,7 +146,7 @@ function Explanation({ at, answer }: { at: number; answer: Answer }) {
   const numbers = new Map(answer.citations.map((citation, index) => [citation.id, index + 1]));
   return (
     <div className={styles.answer}>
-      <p className="muted data">At {clock(at * 10)}</p>
+      <p className="muted data">At {clock(at * PERIOD_S)}</p>
       {answer.sentences.map((sentence) => (
         <p key={sentence.text}>
           {sentence.text}

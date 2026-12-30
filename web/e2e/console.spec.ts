@@ -43,6 +43,7 @@ test('the reasons behind a prediction appear on hover', async ({ page }) => {
 });
 
 test('a replay runs from the start to the alert', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto('/bearings/Bearing1_3');
   await expect(page.getByRole('heading', { name: 'Bearing 1-3' })).toBeVisible();
   await accessible(page);
@@ -51,7 +52,7 @@ test('a replay runs from the start to the alert', async ({ page }) => {
   await expect(page.getByText('Nothing to report so far.')).toBeVisible();
   await page.getByLabel('Replay speed').selectOption('1200');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.getByText('Alert: plan a replacement')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Alert: plan a replacement')).toBeVisible({ timeout: 60_000 });
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });

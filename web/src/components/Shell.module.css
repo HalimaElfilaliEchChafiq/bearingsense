@@ -92,6 +92,7 @@
 .palette [cmdk-list] {
   max-height: 50vh;
   overflow: auto;
+  overscroll-behavior: contain;
   padding: var(--space-2);
 }
 .palette [cmdk-group-heading] {
@@ -114,10 +115,26 @@
 }
 @media (max-width: 720px) {
   .origin,
+  .find,
   .key {
     display: none;
   }
+  .bar button {
+    margin-left: auto;
+  }
   .bar {
     padding-inline: var(--space-4);
+  }
+}
+@media (max-width: 480px) {
+  .bar {
+    gap: var(--space-3);
+  }
+  .bar nav {
+    gap: var(--space-3);
+    font-size: var(--text-13);
+  }
+  .brand {
+    font-size: var(--text-15);
   }
 }

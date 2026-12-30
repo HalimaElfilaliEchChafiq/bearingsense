@@ -2,11 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { layout, ranges } from '@/charts/sheet';
+import { apart, layout, ranges } from '@/charts/sheet';
 import { api } from '@/lib/api';
 import { report, row, timeline } from '@/stories/fixtures';
 import { decodeSpectra, driversAt } from './Asset';
-import { headline, sortRows } from './Fleet';
+import { fallen, headline, sortRows } from './Fleet';
 import { Lab, worstBearing } from './Lab';
 
 const show = () =>
@@ -45,7 +45,30 @@ describe('asset helpers', () => {
     const box = layout(1000, 800);
     expect(box.spectrum.top + box.spectrum.height).toBeLessThan(box.health.top);
     expect(box.health.top + box.health.height).toBeLessThan(box.life.top);
-    expect(ranges(timeline()).total).toBe(390);
+  });
+  it('never gives away the end of the test', () => {
+    const line = timeline();
+    const cut = (values: readonly number[]) => values.slice(0, 11);
+    const shorter = {
+      ...line,
+      level_ratio: cut(line.level_ratio),
+      threshold: cut(line.threshold),
+      life_s: cut(line.life_s),
+    };
+    expect(ranges(line, 10, false)).toEqual(ranges(shorter, 10, false));
+    expect(ranges(line, 39, false).total).toBeGreaterThan(39 * line.period_s);
+  });
+  it('separates labels that would overlap', () => {
+    expect(apart(10, 50)).toEqual([10, 50]);
+    const [a, b] = apart(20, 22);
+    expect(b - a).toBe(16);
+    const [c, d] = apart(22, 20);
+    expect(c - d).toBe(16);
+  });
+  it('mentions a fall in vibration only when it is clear', () => {
+    expect(fallen(row({ stage: 'critical', trend: [1, 3], level_ratio: 0.7 }))).toBe(true);
+    expect(fallen(row({ stage: 'critical', trend: [1, 1.1], level_ratio: 1 }))).toBe(false);
+    expect(fallen(row({ stage: 'healthy', trend: [1, 3], level_ratio: 0.7 }))).toBe(false);
   });
 });
 
@@ -69,7 +92,7 @@ describe('model lab', () => {
     const bars = within(section)
       .getAllByRole('listitem')
       .map((item) => item.querySelector<HTMLElement>('[aria-hidden] > span')?.style.width);
-    expect(bars).toEqual(['100%', '50%']);
+    expect(bars).toEqual(['60%', '30%']);
   });
 
   it('marks an error that goes beyond the axis', async () => {

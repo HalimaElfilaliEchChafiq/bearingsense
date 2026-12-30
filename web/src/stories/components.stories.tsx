@@ -84,7 +84,9 @@ export const TraceWithImpulse: Story = {
   render: () => <Trace low={[-1, -18, -2]} high={[1, 21, 2]} />,
 };
 export const Scores: Story = {
-  render: () => <ScoreChart models={Object.entries(results?.models ?? {})} />,
+  render: () => (
+    <ScoreChart models={Object.entries(results?.models ?? {})} product="catboost_pair" />
+  ),
 };
 export const Coverage: Story = {
   render: () => <CoverageChart curve={results?.coverage.curve ?? []} />,

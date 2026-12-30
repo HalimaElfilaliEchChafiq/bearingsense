@@ -22,7 +22,7 @@ export function StripSheet({ line, spectra, bands, pen, showActual, onSeek }: Pr
   const [hover, setHover] = useState<number | null>(null);
   const theme = useMemo(() => readTheme(), []);
   const image = useMemo(() => spectrogramImage(spectra, bands, theme), [spectra, bands, theme]);
-  const bounds = useMemo(() => ranges(line), [line]);
+  const bounds = useMemo(() => ranges(line, pen, showActual), [line, pen, showActual]);
   const period = line.period_s;
 
   useEffect(() => {

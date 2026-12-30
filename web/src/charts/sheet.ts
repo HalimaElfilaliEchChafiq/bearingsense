@@ -1,5 +1,5 @@
 import type { Timeline } from '@/lib/api';
-import { linear, ticks, timeTicks } from '@/lib/scale';
+import { linear, timeTicks } from '@/lib/scale';
 import { duration } from '@/lib/format';
 
 export interface Theme {
@@ -10,7 +10,9 @@ export interface Theme {
   ink: string;
   accent: string;
   accentTint: string;
+  accentInk: string;
   degrading: string;
+  degradingInk: string;
   critical: string;
   fontUi: string;
   fontData: string;
@@ -27,7 +29,9 @@ export function readTheme(): Theme {
     ink: token('--ink'),
     accent: token('--accent'),
     accentTint: token('--accent-tint'),
+    accentInk: token('--accent-ink'),
     degrading: token('--degrading'),
+    degradingInk: token('--degrading-ink'),
     critical: token('--critical'),
     fontUi: token('--font-ui'),
     fontData: token('--font-data'),
@@ -36,6 +40,9 @@ export function readTheme(): Theme {
 
 export const GUTTER = { left: 62, right: 20, top: 30, bottom: 28 };
 const GAP = 34;
+const MIN_LEVEL = 0.5;
+const MIN_LABEL_ROOM = 90;
+const LEVELS = [1, 2, 5, 10, 20, 50] as const;
 const SHARE = { spectrum: 0.27, health: 0.3, life: 0.43 };
 
 export interface Strip {
@@ -60,15 +67,40 @@ export function layout(width: number, height: number): Layout {
 
 export interface Ranges {
   total: number;
+  floor: number;
   health: number;
   life: number;
 }
 
-/** Axis limits. The life axis covers the whole test, so it never moves during a replay. */
-export function ranges(line: Timeline): Ranges {
-  const total = (line.life_s.length - 1) * line.period_s;
-  const peak = Math.max(...line.indicator, ...line.threshold);
-  return { total, health: Math.exp(peak) * 1.05, life: total * 1.15 };
+const HOUR = 3600;
+const HORIZONS = [0.5, 1, 2, 3, 4, 6, 8, 10, 12, 16, 24, 48].map((hours) => hours * HOUR);
+const LEVEL_LIMITS = [5, 10, 20, 50, 100] as const;
+const LIFE_LIMITS = [1, 2, 4, 8, 12, 24, 48].map((hours) => hours * HOUR);
+const PEN_REACH = 0.8;
+
+const firstAbove = (limits: readonly number[], value: number): number =>
+  limits.find((limit) => limit >= value) ?? value;
+
+/**
+ * Axis limits known at the pen. They grow in steps with what has been seen, so the sheet never
+ * shows how long the bearing will last.
+ */
+export function ranges(line: Timeline, pen: number, showActual: boolean): Ranges {
+  const total = firstAbove(HORIZONS, (pen * line.period_s) / PEN_REACH);
+  let [peak, life, lowest] = [0, 0, MIN_LEVEL];
+  for (let i = 0; i <= pen; i++) {
+    const level = line.level_ratio[i] ?? 1;
+    peak = Math.max(peak, level, Math.exp(line.threshold[i] ?? 0));
+    lowest = Math.min(lowest, level);
+    life = Math.max(life, line.life_s[i] ?? 0);
+  }
+  if (showActual) life = Math.max(life, line.actual_s?.[0] ?? 0);
+  return {
+    total,
+    floor: lowest,
+    health: firstAbove(LEVEL_LIMITS, peak * 1.1) * 1.1,
+    life: firstAbove(LIFE_LIMITS, life * 1.1),
+  };
 }
 
 type Rgb = [number, number, number];
@@ -123,6 +155,14 @@ export interface Scene {
   hover: number | null;
 }
 
+/** Move two label positions apart when they would overlap, keeping their order. */
+export function apart(a: number, b: number, distance = 16): [number, number] {
+  const missing = distance - Math.abs(a - b);
+  if (missing <= 0) return [a, b];
+  const shift = (a <= b ? -missing : missing) / 2;
+  return [a + shift, b - shift];
+}
+
 export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene, t: Theme): void {
   const { line, bounds, pen, image } = scene;
   const period = line.period_s;
@@ -132,7 +172,7 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
   c.clearRect(0, 0, box.width, box.height);
   c.lineJoin = 'round';
 
-  const title = (strip: Strip, text: string, unit: string) => {
+  const title = (strip: Strip, text: string, ...units: string[]) => {
     c.textAlign = 'left';
     c.textBaseline = 'alphabetic';
     c.fillStyle = t.ink;
@@ -142,7 +182,8 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
     c.fillStyle = t.muted;
     c.font = `400 12px ${t.fontUi}`;
     const start = GUTTER.left + width + 8;
-    if (start + c.measureText(unit).width < right) c.fillText(unit, start, strip.top - 10);
+    const unit = units.find((u) => start + c.measureText(u).width < right);
+    if (unit) c.fillText(unit, start, strip.top - 10);
   };
   const gridline = (y: number, label: string) => {
     c.strokeStyle = t.rule;
@@ -177,7 +218,12 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
   };
 
   // Spectrogram
-  title(box.spectrum, 'Vibration by frequency', 'horizontal axis, darker is stronger');
+  title(
+    box.spectrum,
+    'Vibration by frequency',
+    'horizontal sensor, darker is stronger',
+    'darker is stronger',
+  );
   c.strokeStyle = t.rule;
   c.strokeRect(GUTTER.left + 0.5, box.spectrum.top + 0.5, right - GUTTER.left, box.spectrum.height);
   const seen = pen + 1;
@@ -202,11 +248,17 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
   }
 
   // Health
-  const healthY = linear(
-    0, bounds.health, box.health.top + box.health.height, box.health.top,
+  const logLevel = linear(
+    Math.log(bounds.floor), Math.log(bounds.health), box.health.top + box.health.height, box.health.top,
   ); // prettier-ignore
-  title(box.health, 'Vibration level', 'times its level at the start');
-  for (const v of ticks(bounds.health, 3)) gridline(healthY(v), String(v));
+  const healthY = (level: number) => logLevel(Math.log(Math.max(level, bounds.floor)));
+  title(
+    box.health,
+    'Vibration level',
+    'compared with the start, dashed line is the wear limit',
+    'dashed: wear limit',
+  );
+  for (const v of LEVELS) if (v <= bounds.health) gridline(healthY(v), `${v}×`);
   clip(box.health, () => {
     trace(line.threshold.map(Math.exp), 0, healthY);
     c.setLineDash([5, 4]);
@@ -219,10 +271,29 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
     c.lineWidth = 2;
     c.stroke();
   });
+  const room = right - at(pen);
+  const label = (text: string, y: number, color: string) => {
+    if (room < MIN_LABEL_ROOM) return;
+    c.fillStyle = color;
+    c.font = `600 12px ${t.fontUi}`;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(text, at(pen) + 10, y);
+  };
+  const limit = healthY(Math.exp(line.threshold[pen] ?? 0));
+  const level = healthY(line.level_ratio[pen] ?? 0);
+  const [limitY, levelY] = apart(limit, level);
+  label('Wear limit', limitY, t.degradingInk);
+  label('Level now', levelY, t.ink);
 
   // Remaining life
   const lifeY = linear(0, bounds.life, box.life.top + box.life.height, box.life.top);
-  title(box.life, 'Remaining life', 'estimate and band');
+  title(
+    box.life,
+    'Remaining life',
+    'estimate and band, rough until wear is detected',
+    'estimate and band',
+  );
   for (const v of timeTicks(bounds.life, 4)) gridline(lifeY(v), v === 0 ? '0' : duration(v));
   clip(box.life, () => {
     const begin = line.onset;
@@ -242,7 +313,7 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
     if (begin !== null && pen > begin) area(begin, pen, 1);
     if (scene.showActual && line.actual_s) {
       trace(line.actual_s, 0, lifeY);
-      c.strokeStyle = t.ink;
+      c.strokeStyle = t.muted;
       c.lineWidth = 1.25;
       c.stroke();
     }
@@ -258,6 +329,26 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
       c.stroke();
     }
   });
+
+  const estimateY = Math.max(lifeY(line.life_s[pen] ?? 0), box.life.top + 8);
+  const actual = scene.showActual ? line.actual_s?.[pen] : undefined;
+  if (actual === undefined) label('Estimate', estimateY, t.accent);
+  else {
+    const [a, b] = apart(estimateY, lifeY(actual));
+    label('Estimate', a, t.accent);
+    label('True life left', b, t.muted);
+  }
+  const early = Math.min(Math.floor(pen / 2), line.onset ?? pen);
+  const reach = `Band continues up to ${duration(line.high_s[early] ?? 0)}`;
+  c.font = `400 12px ${t.fontUi}`;
+  const free = at(Math.min(line.onset ?? pen, pen)) - GUTTER.left - 16;
+  if ((line.high_s[early] ?? 0) > bounds.life && c.measureText(reach).width < free) {
+    c.fillStyle = t.accentInk;
+    c.font = `400 12px ${t.fontUi}`;
+    c.textAlign = 'left';
+    c.textBaseline = 'top';
+    c.fillText(reach, GUTTER.left + 8, box.life.top + 8);
+  }
 
   // Time axis
   c.fillStyle = t.muted;
@@ -275,11 +366,14 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
     c.lineWidth = 1.5;
     c.beginPath();
     c.moveTo(px, box.health.top - 4);
+    c.lineTo(px, box.health.top + box.health.height);
+    c.moveTo(px, box.life.top);
     c.lineTo(px, box.life.top + box.life.height);
     c.stroke();
     c.font = `600 12px ${t.fontUi}`;
     const width = c.measureText(text).width + 12;
-    const left = px + width > right ? px - width : px;
+    const crossed = px + width > at(pen) && px - width > GUTTER.left;
+    const left = crossed || px + width > right ? px - width : px;
     const top = box.health.top - 4 + row * 22;
     c.fillStyle = color;
     c.fillRect(left, top, width, 20);
@@ -296,8 +390,10 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
   c.strokeStyle = t.accent;
   c.lineWidth = 1;
   c.beginPath();
-  c.moveTo(px, box.spectrum.top - 4);
-  c.lineTo(px, box.life.top + box.life.height);
+  for (const strip of [box.spectrum, box.health, box.life]) {
+    c.moveTo(px, strip.top);
+    c.lineTo(px, strip.top + strip.height);
+  }
   c.stroke();
   const dot = (y: number, color: string) => {
     c.beginPath();

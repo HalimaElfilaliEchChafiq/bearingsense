@@ -52,7 +52,11 @@
 }
 .coverage text {
   fill: var(--muted);
-  font-size: var(--text-12);
+  font-size: var(--text-13);
+}
+.trace text {
+  fill: var(--muted);
+  font: 400 var(--text-12) var(--font-data);
 }
 .grid {
   stroke: var(--rule);
@@ -60,6 +64,11 @@
 .ideal {
   stroke: var(--context);
   stroke-dasharray: 4 4;
+}
+.spread {
+  stroke: var(--accent);
+  stroke-width: 10;
+  opacity: 0.2;
 }
 .measured {
   fill: none;
@@ -72,6 +81,9 @@
   stroke-width: 2;
 }
 @media (max-width: 720px) {
+  .coverage text {
+    font-size: var(--text-24);
+  }
   .row {
     grid-template-columns: 120px 1fr 44px;
     gap: var(--space-2);

@@ -8,7 +8,7 @@ interface Props {
 }
 
 const WIDTH = 132;
-const HEIGHT = 30;
+const HEIGHT = 36;
 
 export function Sparkline({ values, label, max }: Props) {
   const x = linear(0, Math.max(values.length - 1, 1), 2, WIDTH - 5);
@@ -17,14 +17,7 @@ export function Sparkline({ values, label, max }: Props) {
   const last = values.at(-1) ?? 0;
   return (
     <svg width={WIDTH} height={HEIGHT} role="img" aria-label={label}>
-      <line
-        x1="2"
-        x2={WIDTH - 5}
-        y1={y(1)}
-        y2={y(1)}
-        stroke="var(--rule-strong)"
-        strokeDasharray="2 3"
-      />
+      <line x1="2" x2={WIDTH - 5} y1={y(1)} y2={y(1)} stroke="var(--muted)" strokeDasharray="3 3" />
       <polyline
         points={points.join(' ')}
         fill="none"

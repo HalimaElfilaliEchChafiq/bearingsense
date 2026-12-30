@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PERIOD_S } from './format';
 
 const share = z.number().min(0).max(1);
 const outcomes = z.object({
@@ -85,7 +86,7 @@ export function explainMiss(bearing: TestBearing): string {
   const wear =
     bearing.onset === null
       ? 'No sign of wear was ever detected.'
-      : bearing.onset * 10 > bearing.life_s - bearing.actual_s
+      : bearing.onset * PERIOD_S > bearing.life_s - bearing.actual_s
         ? 'At the moment of the question, no sign of wear had been detected yet.'
         : 'Wear had already been detected at the moment of the question.';
   return `${direction} ${wear}`;

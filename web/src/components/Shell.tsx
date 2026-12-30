@@ -64,12 +64,13 @@ export function Shell() {
         </nav>
         <span className={styles.origin}>{ORIGINS[fleet.data?.origin ?? ''] ?? ''}</span>
         <Button
+          aria-label="Find a bearing"
           onClick={() => {
             setOpen(true);
           }}
         >
           <Search size={15} aria-hidden />
-          Find a bearing
+          <span className={styles.find}>Find a bearing</span>
           <kbd className={styles.key}>Ctrl K</kbd>
         </Button>
       </header>
@@ -83,7 +84,7 @@ export function Shell() {
         overlayClassName={styles.overlay ?? ''}
         contentClassName={styles.palette ?? ''}
       >
-        <Command.Input placeholder="Bearing or page" />
+        <Command.Input placeholder="Bearing or page…" />
         <Command.List>
           <Command.Empty>Nothing matches.</Command.Empty>
           <Command.Group heading="Bearings">

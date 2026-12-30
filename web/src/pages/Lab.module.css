@@ -13,9 +13,13 @@
 }
 .page section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-3);
   min-width: 0;
+}
+.page h2 {
+  font-size: var(--text-18);
 }
 .page section > p {
   max-width: 76ch;
@@ -66,6 +70,45 @@
 .wide {
   width: 48%;
 }
+.scale {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-right: 148px;
+  font-size: var(--text-12);
+}
+.scale span:nth-child(2) {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.verdict {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-block: 1px solid var(--rule-strong);
+}
+.verdict > div {
+  padding: var(--space-3) var(--space-4);
+}
+.verdict > div + div {
+  border-left: 1px solid var(--rule);
+}
+.verdict dt {
+  color: var(--muted);
+  font-size: var(--text-13);
+}
+.verdict dd {
+  margin: 0;
+}
+.verdict strong {
+  font-size: var(--text-24);
+}
+.detail {
+  display: none;
+  color: var(--muted);
+  font-size: var(--text-12);
+  font-weight: 400;
+}
 .error {
   display: grid;
   grid-template-columns: 1fr 132px;
@@ -76,7 +119,8 @@
   position: relative;
   min-width: 160px;
   height: 14px;
-  background: linear-gradient(var(--rule-strong), var(--rule-strong)) center / 1px 100% no-repeat;
+  background: linear-gradient(var(--rule-strong), var(--rule-strong)) 66.667% 50% / 1px 100%
+    no-repeat;
 }
 .axis span {
   position: absolute;
@@ -152,11 +196,48 @@
   .page > header {
     min-width: 0;
   }
-  .pair section {
-    overflow-x: auto;
-  }
   .pair {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
+  }
+}
+@media (max-width: 720px) {
+  .table th,
+  .table td {
+    padding-inline: var(--space-2);
+  }
+  .errors th:nth-child(2),
+  .errors td:nth-child(2),
+  .errors th:nth-child(3),
+  .errors td:nth-child(3),
+  .errors th:nth-child(5),
+  .errors td:nth-child(5),
+  .models th:nth-child(n + 3),
+  .models td:nth-child(n + 3) {
+    display: none;
+  }
+  .errors .error {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .errors .axis {
+    min-width: 120px;
+  }
+  .errors .scale {
+    display: none;
+  }
+  .errors .detail {
+    display: block;
+  }
+  .table thead th,
+  .table tbody th {
+    white-space: normal;
+  }
+  .verdict {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .verdict > div + div {
+    border-top: 1px solid var(--rule);
+    border-left: 0;
   }
 }

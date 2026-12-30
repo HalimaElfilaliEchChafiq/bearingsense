@@ -8,7 +8,10 @@ import { bearingName, duration, percent } from '@/lib/format';
 import { explainMiss, type Report, type TestResults } from '@/lib/report';
 import styles from './Lab.module.css';
 
-const ERROR_LIMIT = 200;
+const LATE_LIMIT = 200;
+const SOON_LIMIT = 100;
+const ZERO = (100 * LATE_LIMIT) / (LATE_LIMIT + SOON_LIMIT);
+const SIGNS_SHOWN = 5;
 
 export function worstBearing(results: TestResults): string {
   const [first, ...rest] = results.bearings;
@@ -40,7 +43,7 @@ export function Lab() {
         <p className="muted">{report.data.protocol}</p>
       </header>
       {results ? (
-        <Test results={results} />
+        <Test results={results} product={report.data.final.name} />
       ) : (
         <Notice title="These bearings are synthetic">
           <p>
@@ -54,19 +57,53 @@ export function Lab() {
   );
 }
 
-function Test({ results }: { results: TestResults }) {
+function Test({ results, product }: { results: TestResults; product: string }) {
   const [selected, setSelected] = useState(() => worstBearing(results));
   const chosen = results.bearings.find((b) => b.bearing_id === selected);
   const { coverage, warnings } = results;
   const total = results.bearings.length;
+  const worstFirst = [...results.bearings].sort(
+    (a, b) => Math.abs(b.error_percent) - Math.abs(a.error_percent),
+  );
+  const own = results.models[product];
+  const curve = results.models['exponential_wear'];
   return (
     <>
+      <dl className={styles.verdict}>
+        {own && (
+          <div>
+            <dt>Challenge score, 1 is perfect</dt>
+            <dd>
+              <strong>{own.score.toFixed(3)}</strong>
+              {curve && ` against ${curve.score.toFixed(3)} for a wear curve`}
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>Truth inside the {percent(coverage.nominal)} band</dt>
+          <dd>
+            <strong>
+              {coverage.at_cut.inside} of {total}
+            </strong>{' '}
+            bearings at the cut-off
+          </dd>
+        </div>
+        <div>
+          <dt>Useful warnings</dt>
+          <dd>
+            <strong>
+              {warnings.product.useful} of {total}
+            </strong>{' '}
+            against {warnings.fixed_limit.useful} for a fixed limit
+          </dd>
+        </div>
+      </dl>
       <section className={styles.errors} aria-labelledby="errors">
         <div className={styles.title}>
           <h2 id="errors">Error on each test bearing</h2>
           <p className="muted">
             Percent of the true remaining life, at the official cut-off. Left is too late, right is
-            too soon. A broken bar goes beyond {ERROR_LIMIT} %.
+            too soon, worst first. A broken bar goes beyond {LATE_LIMIT} %.
           </p>
         </div>
         <div className={styles.scroll}>
@@ -78,14 +115,19 @@ function Test({ results }: { results: TestResults }) {
                 <th scope="col">Predicted</th>
                 <th scope="col" className={styles.wide}>
                   Error
+                  <span className={styles.scale} aria-hidden>
+                    <span>{LATE_LIMIT} % too late</span>
+                    <span style={{ left: `${ZERO}%` }}>0</span>
+                    <span>{SOON_LIMIT} % too soon</span>
+                  </span>
                 </th>
                 <th scope="col">In the band</th>
                 <th scope="col">Alert</th>
               </tr>
             </thead>
             <tbody>
-              {results.bearings.map((b) => {
-                const size = (Math.min(Math.abs(b.error_percent), ERROR_LIMIT) / ERROR_LIMIT) * 50;
+              {worstFirst.map((b) => {
+                const size = (Math.min(Math.abs(b.error_percent), LATE_LIMIT) / LATE_LIMIT) * ZERO;
                 const late = b.error_percent < 0;
                 return (
                   <tr key={b.bearing_id} data-selected={b.bearing_id === selected}>
@@ -99,6 +141,9 @@ function Test({ results }: { results: TestResults }) {
                       >
                         {bearingName(b.bearing_id)}
                       </button>
+                      <span className={styles.detail}>
+                        {duration(b.actual_s)} left, said {duration(b.predicted_s)}
+                      </span>
                     </th>
                     <td className="data">{duration(b.actual_s)}</td>
                     <td className="data">{duration(b.predicted_s)}</td>
@@ -107,10 +152,10 @@ function Test({ results }: { results: TestResults }) {
                         <div className={styles.axis} aria-hidden>
                           <span
                             data-late={late}
-                            data-cut={Math.abs(b.error_percent) > ERROR_LIMIT}
+                            data-cut={Math.abs(b.error_percent) > LATE_LIMIT}
                             style={{
                               width: `${size}%`,
-                              ...(late ? { right: '50%' } : { left: '50%' }),
+                              ...(late ? { right: `${100 - ZERO}%` } : { left: `${ZERO}%` }),
                             }}
                           />
                         </div>
@@ -141,9 +186,10 @@ function Test({ results }: { results: TestResults }) {
           <h2 id="score">Official challenge score</h2>
           <p className="muted">
             1 is perfect. Late predictions cost more than early ones. Lines show the 95 % range when
-            bearings are resampled.
+            bearings are resampled. The model in use was chosen on the learning bearings, before
+            this test. Others did better here, but changing now would mean choosing on the answers.
           </p>
-          <ScoreChart models={Object.entries(results.models)} />
+          <ScoreChart models={Object.entries(results.models)} product={product} />
         </section>
         <section aria-labelledby="coverage">
           <h2 id="coverage">Does the band keep its promise?</h2>
@@ -153,7 +199,10 @@ function Test({ results }: { results: TestResults }) {
             cut-off. With so few bearings the real rate could be anywhere from{' '}
             {percent(coverage.at_cut.low)} to {percent(coverage.at_cut.high)}.
           </p>
-          <CoverageChart curve={coverage.curve} />
+          <CoverageChart
+            curve={coverage.curve}
+            range={{ nominal: coverage.nominal, low: coverage.low, high: coverage.high }}
+          />
         </section>
       </div>
 
@@ -163,51 +212,54 @@ function Test({ results }: { results: TestResults }) {
           <p className="muted">
             A useful warning leaves between 10 % and 50 % of the life to plan the work.
           </p>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th scope="col">Alert rule</th>
-                <th scope="col">Useful</th>
-                <th scope="col">Too early</th>
-                <th scope="col">Too late</th>
-                <th scope="col">Missed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(
-                [
-                  ['BearingSense', warnings.product],
-                  ['Fixed vibration limit', warnings.fixed_limit],
-                ] as const
-              ).map(([name, counts]) => (
-                <tr key={name}>
-                  <th scope="row">{name}</th>
-                  <td className="data">
-                    <strong>{counts.useful}</strong> of {total}
-                  </td>
-                  <td className="data">{counts.early}</td>
-                  <td className="data">{counts.late}</td>
-                  <td className="data">{counts.missed}</td>
+          <div className={styles.scroll}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Alert rule</th>
+                  <th scope="col">Useful</th>
+                  <th scope="col">Too early</th>
+                  <th scope="col">Too late</th>
+                  <th scope="col">Missed</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ['BearingSense', warnings.product],
+                    ['Fixed vibration limit', warnings.fixed_limit],
+                  ] as const
+                ).map(([name, counts]) => (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    <td className="data">
+                      <strong>{counts.useful}</strong> of {total}
+                    </td>
+                    <td className="data">{counts.early}</td>
+                    <td className="data">{counts.late}</td>
+                    <td className="data">{counts.missed}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
         <section aria-labelledby="importance">
           <h2 id="importance">Signs the model relies on</h2>
           <p className="muted">
-            Average share of each sign in the predictions. A large share for speed and load means
-            the model leans on how long the few learning bearings of that setting lasted.
+            Average share of the five strongest signs in the predictions. A large share for speed
+            and load means the model leans on how long the few learning bearings of that setting
+            lasted.
           </p>
           <ul className={styles.signs}>
-            {results.importance.map((item) => (
+            {results.importance.slice(0, SIGNS_SHOWN).map((item) => (
               <li key={item.sign}>
                 <span>{item.sign}</span>
                 <span className="data">{percent(item.share)}</span>
                 <span className={styles.bar} aria-hidden>
                   <span
                     style={{
-                      width: `${(100 * item.share) / (results.importance[0]?.share || 1)}%`,
+                      width: `${100 * item.share}%`,
                     }}
                   />
                 </span>
@@ -226,9 +278,10 @@ function Selection({ report }: { report: Report }) {
       <h2 id="selection">How the model was chosen</h2>
       <p className="muted">
         Each learning bearing was left out in turn. The spread between bearings is wider than most
-        gaps between models.
+        gaps between models. The plain target is the time left. The capped target never exceeds the
+        time left when wear began. The model in use averages both.
       </p>
-      <div className={styles.scroll}>
+      <div className={`${styles.scroll ?? ''} ${styles.models ?? ''}`}>
         <table className={styles.table}>
           <thead>
             <tr>

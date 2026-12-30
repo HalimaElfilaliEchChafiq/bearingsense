@@ -1,4 +1,6 @@
+import { ChevronRight } from 'lucide-react';
 import { duration } from '@/lib/format';
+import { timeTicks } from '@/lib/scale';
 import styles from './ui.module.css';
 
 interface Props {
@@ -25,7 +27,21 @@ export function Interval({ life, low, high, max }: Props) {
           style={{ left: place(low), right: `calc(100% - ${place(high)})` }}
         />
         <span className={styles.point} style={{ left: place(life) }} />
+        {high > max && <ChevronRight size={14} strokeWidth={2.5} className={styles.beyond} />}
       </span>
     </div>
+  );
+}
+
+/** Tick labels for a column of intervals that share one axis. */
+export function IntervalAxis({ max }: { max: number }) {
+  return (
+    <span className={styles.axis} aria-hidden>
+      {timeTicks(max, 5).map((tick) => (
+        <span key={tick} style={{ left: `${(100 * tick) / max}%` }}>
+          {tick === 0 ? '0' : duration(tick)}
+        </span>
+      ))}
+    </span>
   );
 }
