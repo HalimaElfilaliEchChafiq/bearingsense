@@ -20,4 +20,4 @@ The vibration level is compared with the bearing's own early level. Wear is decl
 
 - With one learning bearing left out at a time, the pair scores 0.293, against 0.241 and 0.225 for each target alone.
 - Cutting a recording at any moment never changes an earlier prediction. A test checks this for every feature, detector and model.
-- A bearing that fails with almost no rise in vibration is missed. Two test bearings show it.
+- A bearing whose vibration rises only at the very end is missed. On two test bearings wear was detected less than one minute before the end, too late for an alert.

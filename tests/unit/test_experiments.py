@@ -233,3 +233,10 @@ def test_benchmark_needs_a_model():
 
 def test_feature_speed_is_positive():
     assert benchmark.feature_speed(windows=40)["ms_per_window"] > 0
+
+
+def test_missing_first_snapshots_never_shift_the_official_cut(learning):
+    short = learning[0].until(20)
+    renamed = type(short)("Bearing2_3", short.features, short.onset_config)
+    with pytest.raises(ValueError, match="cut-off would shift"):
+        final.official_lives([renamed])

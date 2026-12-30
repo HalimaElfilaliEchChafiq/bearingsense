@@ -53,7 +53,13 @@ def train(name: str, runs: Sequence[Run], level: float, device: str = "auto") ->
 
 
 def official_lives(runs: Sequence[Run]) -> list[Run]:
-    """End each test recording at its official failure."""
+    """End each test recording at its official failure.
+
+    The official cut-offs count from the first snapshot, so none may be missing.
+    """
+    for run in runs:
+        if len(run.features) < life_windows(run.bearing_id):
+            raise ValueError(f"{run.bearing_id}: snapshots are missing, the cut-off would shift")
     return [
         Run(run.bearing_id, run.features[: life_windows(run.bearing_id)], run.onset_config)
         for run in runs

@@ -25,7 +25,7 @@ What the table says:
 
 - The model in use beats both baselines on learning and on test bearings.
 - Its test score is far below its learning score, for two reasons. The settings, the choice of model and the learning score all used the same six bearings, which makes that score optimistic. And six bearings are not enough to learn how long an unknown bearing lasts.
-- The GRU and the similar-lives model did better on the test bearings. Their intervals overlap with the selected model, and the selection was not changed after seeing the test.
+- Five models scored higher on the test bearings: the GRU (0.174), similar lives (0.157), CatBoost with the capped target (0.135), LightGBM (0.123) and the spectrogram CNN (0.121). With eleven bearings the intervals are wide and overlap, and the selection was not changed after seeing the test.
 - The best team of the 2012 challenge is quoted at 0.31 by [Xu, Guo and Saleh (2021)](https://arxiv.org/abs/2109.11579). Published scores often use other protocols, so compare with care.
 
 ### Settings

@@ -23,6 +23,11 @@ from bearingsense.models.classical import SymmetricTrees
 from bearingsense.models.zoo import Blend
 
 CHECK_SEEDS: Final = (11, 12, 13, 14)
+# The first trial: common values, chosen by hand before the search.
+START: Final = {
+    "iterations": 400, "learning_rate": 0.04, "depth": 5, "l2_leaf_reg": 8.0, "rsm": 1.0,
+    "loss_function": "MAE",
+}  # fmt: skip
 
 
 def score(runs: list[Run], params: dict[str, Any], seeds: tuple[int, ...]) -> float:
@@ -56,12 +61,15 @@ def main() -> None:
     frames = load_features(get_settings().features_dir, LEARNING_BEARINGS)
     runs = [Run(name, frame) for name, frame in frames.items()]
     study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=0))
+    study.enqueue_trial(dict(START))
     study.optimize(lambda trial: score(runs, suggest(trial), (0,)), n_trials=options.trials)
     result = {
         "trials": len(study.trials),
         "best": study.best_params,
         "search_score": study.best_value,
-        "median_trial_score": float(np.median([t.value for t in study.trials if t.value])),
+        "median_trial_score": float(
+            np.median([t.value for t in study.trials if t.value is not None])
+        ),
         "score_on_other_seeds": score(runs, study.best_params, CHECK_SEEDS),
     }
     options.output.parent.mkdir(parents=True, exist_ok=True)

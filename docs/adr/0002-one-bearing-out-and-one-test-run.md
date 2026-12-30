@@ -14,4 +14,4 @@ There are 17 bearings. Windows of one bearing are nearly copies of each other, s
 
 ## Consequences
 
-The GRU and the similar-lives model did better on the test bearings than the selected model. They are reported, but the selection was not changed: choosing after seeing the test results would turn the test set into a training set. With eleven bearings the intervals overlap widely, so this ranking is uncertain.
+Five models scored higher on the test bearings than the selected model: the GRU, similar lives, CatBoost with the capped target, LightGBM and the spectrogram CNN. They are reported, but the selection was not changed: choosing after seeing the test results would turn the test set into a training set. With eleven bearings the intervals overlap widely, so this ranking is uncertain.
