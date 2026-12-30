@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -36,7 +38,11 @@ def trace_extremes(signal: Floats, points: int = TRACE_POINTS) -> tuple[Any, Any
 
 
 def display_signals(recording: Recording) -> Signals:
-    """Reduce a recording to what the console draws."""
+    """Reduce a recording to what the console draws.
+
+    The colour scale spans the whole recording, so one colour keeps one meaning during a
+    replay. It is for display only: no prediction reads these values.
+    """
     low, high = trace_extremes(recording.horizontal)
     bands = log_spectrogram(recording)[:, 0]
     floor, ceiling = np.quantile(bands, [0.01, 0.999])
@@ -66,6 +72,17 @@ def save_asset(folder: Path, asset: Asset) -> None:
         high=asset.signals.high,
         spectra=asset.signals.spectra,
     )
+
+
+def replace_assets(folder: Path, assets: Iterable[Asset]) -> None:
+    """Write a whole fleet, so that bearings of an earlier run never stay next to it."""
+    fresh = folder.with_name(folder.name + ".new")
+    shutil.rmtree(fresh, ignore_errors=True)
+    for asset in assets:
+        save_asset(fresh, asset)
+    if folder.exists():
+        shutil.rmtree(folder)
+    fresh.replace(folder)
 
 
 def _shorten(value: Any) -> Any:

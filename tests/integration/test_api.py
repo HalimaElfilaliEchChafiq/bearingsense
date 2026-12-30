@@ -15,7 +15,7 @@ from bearingsense.experiments import benchmark
 from bearingsense.models.artifacts import ArtifactError
 from bearingsense.serving.app import State, create_app, load_state
 from bearingsense.serving.predictor import Predictor
-from bearingsense.serving.store import publishable, save_asset
+from bearingsense.serving.store import load_assets, publishable, replace_assets, save_asset
 
 ROOT = Path(__file__).parents[2]
 
@@ -96,6 +96,47 @@ def test_predict_limits_the_request_size(client, monkeypatch):
     assert client.post("/api/predict", json=payload()).status_code == 413
 
 
+def test_errors_do_not_send_the_input_back(client):
+    answer = client.post("/api/predict", json={"condition_id": "x" * 5000})
+    assert answer.status_code == 422
+    assert len(answer.content) < 1000
+
+
+def test_oversized_bodies_are_refused_while_reading(state, monkeypatch):
+    monkeypatch.setattr("bearingsense.serving.app.MAX_BODY_BYTES", 1000)
+    with TestClient(create_app(state=state)) as small:
+        assert small.post("/api/predict", content=b"x" * 2000).status_code == 413
+        streamed = small.post("/api/predict", content=(b"x" * 400 for _ in range(5)))
+        assert streamed.status_code == 413
+        assert small.post("/api/predict", json={}).status_code == 422
+
+
+def test_dead_sensor_is_refused(client):
+    flat = encode(np.zeros(2560 * 80))
+    answer = client.post("/api/predict", json=payload(horizontal_base64=flat, vertical_base64=flat))
+    assert answer.status_code == 422
+    assert "no usable window" in answer.json()["detail"]
+
+
+def test_crashes_are_counted(state, monkeypatch):
+    monkeypatch.setattr(state.assistant, "answer", lambda *_: 1 / 0)
+    with TestClient(create_app(state=state), raise_server_exceptions=False) as broken:
+        path = "/api/bearings/{bearing_id}/explain"
+        assert (
+            broken.post("/api/bearings/Bearing1_3/explain", json={"window": 9}).status_code == 500
+        )
+        assert f'path="{path}",status="500"' in broken.get("/metrics").text
+
+
+def test_a_new_fleet_replaces_the_former_one(state, tmp_path):
+    asset = state.assets["Bearing1_3"]
+    replace_assets(tmp_path / "assets", [asset])
+    (tmp_path / "assets" / "Bearing2_9.json").write_text("{}")
+    replace_assets(tmp_path / "assets", [asset])
+    assert set(load_assets(tmp_path / "assets")) == {"Bearing1_3"}
+    assert [p.name for p in tmp_path.iterdir()] == ["assets"]
+
+
 def test_explanation_without_a_language_model(client):
     answer = client.post("/api/bearings/Bearing1_3/explain", json={"window": 150}).json()
     assert answer["origin"] == "template"
@@ -112,6 +153,28 @@ def test_work_order_as_data_and_pdf(client):
     pdf = client.get("/api/bearings/Bearing1_3/work-order.pdf", params={"window": 150})
     assert pdf.headers["content-type"] == "application/pdf"
     assert pdf.content.startswith(b"%PDF")
+
+
+def test_the_order_says_how_reliable_the_band_was(state, monkeypatch):
+    coverage = {"measured": 0.594, "nominal": 0.9}
+    monkeypatch.setattr(state, "report", {"test": {"coverage": coverage}})
+    with TestClient(create_app(state=state)) as measured:
+        order = measured.post("/api/bearings/Bearing1_3/work-order", json={"window": 150}).json()
+    assert "59 % of the time, for 90 % intended" in order["reliability"]
+    monkeypatch.setattr(state, "report", {"test": {}})
+    with TestClient(create_app(state=state)) as unmeasured:
+        order = unmeasured.post("/api/bearings/Bearing1_3/work-order", json={"window": 150}).json()
+    assert order["reliability"] == ""
+
+
+def test_the_printed_order_keeps_the_number_of_the_draft(client):
+    order = client.post("/api/bearings/Bearing1_3/work-order", json={"window": 150}).json()
+    created = "2026-01-02T03:04:05Z"
+    for moment, number in ((order["created_at"], order["number"]), (created, "20260102-0304")):
+        pdf = client.get(
+            "/api/bearings/Bearing1_3/work-order.pdf", params={"window": 150, "created_at": moment}
+        )
+        assert number in pdf.headers["content-disposition"]
 
 
 def test_metrics_are_exposed(client):

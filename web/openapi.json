@@ -267,6 +267,25 @@
               "minimum": 0,
               "title": "Window"
             }
+          },
+          {
+            "name": "created_at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time of the draft, to keep its number",
+              "title": "Created At"
+            },
+            "description": "Time of the draft, to keep its number"
           }
         ],
         "responses": {
@@ -1010,6 +1029,11 @@
             "type": "string",
             "title": "Limitation",
             "default": "The damaged part cannot be identified from this data."
+          },
+          "reliability": {
+            "type": "string",
+            "title": "Reliability",
+            "default": ""
           },
           "sources": {
             "items": {

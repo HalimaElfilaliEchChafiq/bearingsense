@@ -10,6 +10,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Any, Final
@@ -17,10 +18,12 @@ from typing import Annotated, Any, Final
 import numpy as np
 import structlog
 from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Scope
 
@@ -29,8 +32,10 @@ from bearingsense.copilot.assistant import DEFAULT_QUESTION, Answer, Assistant, 
 from bearingsense.copilot.retrieval import NoteIndex, load_notes
 from bearingsense.copilot.work_order import WorkOrder, draft, to_pdf
 from bearingsense.data.catalog import CONDITIONS, WINDOW_SAMPLES
-from bearingsense.data.recording import Recording
+from bearingsense.data.quality import check_and_repair
+from bearingsense.data.recording import Recording, RecordingError
 from bearingsense.labels.targets import Stage
+from bearingsense.serving.limits import BodyLimit
 from bearingsense.serving.predictor import Predictor
 from bearingsense.serving.replay import MAX_SPEED, stream
 from bearingsense.serving.store import Asset, load_assets
@@ -38,7 +43,8 @@ from bearingsense.serving.timeline import Driver, Event, Timeline, facts_at
 
 log = structlog.get_logger(__name__)
 
-MAX_WINDOWS: Final = 4096
+MAX_WINDOWS: Final = 2880  # eight hours
+MAX_BODY_BYTES: Final = 80 * 1024 * 1024
 SPARK_POINTS: Final = 60
 REQUESTS = Counter("bearingsense_requests_total", "Requests", ["path", "status"])
 LATENCY = Histogram("bearingsense_request_seconds", "Request latency", ["path"])
@@ -192,6 +198,17 @@ def load_state(settings: Settings) -> State:
     )
 
 
+def reliability_of(report: dict[str, Any]) -> str:
+    """Say how often the band held the truth on the test bearings, when that was measured."""
+    coverage = (report.get("test") or {}).get("coverage")
+    if not coverage:
+        return ""
+    return (
+        f"On the test bearings, the band held the true remaining life {coverage['measured']:.0%} "
+        f"of the time, for {coverage['nominal']:.0%} intended."
+    ).replace("%", " %")
+
+
 def _spark(timeline: Timeline, now: int) -> list[float]:
     seen = np.asarray(timeline.level_ratio[: now + 1])
     index = np.unique(np.linspace(0, now, min(SPARK_POINTS, now + 1)).astype(int))
@@ -241,15 +258,28 @@ def create_app(settings: Settings | None = None, state: State | None = None) -> 
         allow_headers=["content-type"],
     )
 
+    app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_: Request, error: RequestValidationError) -> JSONResponse:
+        """Explain what is wrong without sending the input back."""
+        fields = ("type", "loc", "msg")
+        detail = [{key: item[key] for key in fields} for item in error.errors()]
+        return JSONResponse({"detail": detail}, HTTPStatus.UNPROCESSABLE_ENTITY)
+
     @app.middleware("http")
     async def observe(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         started = time.perf_counter()
-        response = await call_next(request)
-        route = getattr(request.scope.get("route"), "path", "static")
-        LATENCY.labels(route).observe(time.perf_counter() - started)
-        REQUESTS.labels(route, str(response.status_code)).inc()
+        status = int(HTTPStatus.INTERNAL_SERVER_ERROR)
+        try:
+            response = await call_next(request)
+            status = response.status_code
+        finally:
+            route = getattr(request.scope.get("route"), "path", "static")
+            LATENCY.labels(route).observe(time.perf_counter() - started)
+            REQUESTS.labels(route, str(status)).inc()
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
@@ -267,10 +297,11 @@ def create_app(settings: Settings | None = None, state: State | None = None) -> 
             raise HTTPException(422, "The recording is shorter than this window")
         return asset, window
 
-    def order_for(bearing_id: str, window: int) -> WorkOrder:
+    def order_for(bearing_id: str, window: int, created: datetime | None = None) -> WorkOrder:
         asset, at = moment(bearing_id, window)
         facts = facts_at(asset.timeline, at)
-        return draft(facts, holder.assistant.notes_for(facts, "replacement steps and lubrication"))
+        notes = holder.assistant.notes_for(facts, "replacement steps and lubrication")
+        return draft(facts, notes, created, reliability_of(holder.report))
 
     @app.get("/api/health")
     def health() -> Health:
@@ -321,6 +352,10 @@ def create_app(settings: Settings | None = None, state: State | None = None) -> 
         condition = CONDITIONS[request.condition_id]
         unknown = np.full(len(horizontal), np.nan, dtype=np.float32)
         recording = Recording(f"Bearing{condition.id}_0", horizontal, vertical, unknown)
+        try:
+            recording, _ = check_and_repair(recording)
+        except RecordingError as error:
+            raise HTTPException(422, str(error)) from error
         line = holder.predictor.timeline(recording, last_only=True)
         return PredictResponse(
             windows=len(horizontal),
@@ -345,9 +380,15 @@ def create_app(settings: Settings | None = None, state: State | None = None) -> 
         return order_for(bearing_id, request.window)
 
     @app.get("/api/bearings/{bearing_id}/work-order.pdf")
-    def work_order_pdf(bearing_id: str, window: Annotated[int, Query(ge=0)]) -> Response:
+    def work_order_pdf(
+        bearing_id: str,
+        window: Annotated[int, Query(ge=0)],
+        created_at: Annotated[
+            AwareDatetime | None, Query(description="Time of the draft, to keep its number")
+        ] = None,
+    ) -> Response:
         """Return the work order as a printable PDF."""
-        order = order_for(bearing_id, window)
+        order = order_for(bearing_id, window, created_at)
         safe = re.sub(r"[^A-Za-z0-9_-]", "", order.number)
         return Response(
             to_pdf(order),

@@ -26,8 +26,8 @@ def make(n=20, onset=8, alert=12) -> Timeline:
 
 @pytest.mark.parametrize(
     ("seconds", "text"),
-    [(10, "less than 1 min"), (60, "1 min"), (3540, "59 min"), (3590, "1 h"), (5400, "1 h 30 min"),
-     (3900, "1 h 05 min")],
+    [(10, "under 1 min"), (150, "3 min"), (60, "1 min"), (3540, "59 min"), (3590, "1 h"),
+     (5400, "1 h 30 min"), (3900, "1 h 05 min")],
 )  # fmt: skip
 def test_durations(seconds, text):
     assert format_duration(seconds) == text

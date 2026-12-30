@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Final
 
 import numpy as np
@@ -86,9 +87,9 @@ class Timeline(BaseModel):
 
 def format_duration(seconds: float) -> str:
     """Format a duration for people: minutes, then hours and minutes."""
-    total_minutes = round(seconds / MINUTE)
+    total_minutes = math.floor(seconds / MINUTE + 0.5)  # halves go up, as in the console
     if total_minutes < 1:
-        return "less than 1 min"
+        return "under 1 min"
     hours, minutes = divmod(total_minutes, MINUTE)
     if hours == 0:
         return f"{minutes} min"
@@ -102,13 +103,13 @@ def facts_at(timeline: Timeline, window: int) -> AlertFacts:
     facts = [
         Fact(id="level_ratio", label="Vibration level compared with the start",
              value=f"{timeline.level_ratio[window]:.1f} times", chart="health"),
-        Fact(id="kurtosis", label="Kurtosis (impulse measure)",
+        Fact(id="kurtosis", label="Kurtosis (rises with impulses)",
              value=f"{timeline.kurtosis[window]:.1f}", chart="signal"),
         Fact(id="life", label="Most likely remaining life",
              value=format_duration(timeline.life_s[window]), chart="remaining_life"),
-        Fact(id="life_low", label="Lower end of the interval",
+        Fact(id="life_low", label="Lower end of the band",
              value=format_duration(timeline.low_s[window]), chart="remaining_life"),
-        Fact(id="life_high", label="Upper end of the interval",
+        Fact(id="life_high", label="Upper end of the band",
              value=format_duration(timeline.high_s[window]), chart="remaining_life"),
         Fact(id="running_time", label="Running time",
              value=format_duration(window * timeline.period_s), chart="health"),
@@ -124,4 +125,8 @@ def facts_at(timeline: Timeline, window: int) -> AlertFacts:
         facts.append(
             Fact(id="signs", label="Signs that weighed most", value=drivers, chart="health")
         )
-    return AlertFacts(bearing_id=timeline.bearing_id, stage=timeline.stage[window], facts=facts)
+    return AlertFacts(
+        bearing_id=timeline.bearing_id,
+        stage=timeline.stage[window],
+        facts=facts,
+    )
