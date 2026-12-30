@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from bearingsense.copilot.assistant import Assistant, OpenAICompatible
+from bearingsense.copilot.assistant import Assistant, OpenAICompatible, draft_schema
 from bearingsense.copilot.facts import AlertFacts, Fact
 from bearingsense.copilot.guard import DISCLAIMER, names_a_part, unsupported_numbers
 from bearingsense.copilot.retrieval import NoteIndex, load_notes, tokenize
@@ -29,7 +29,7 @@ class Scripted:
     def __init__(self, *replies):
         self.replies, self.prompts = list(replies), []
 
-    def complete(self, system, user):
+    def complete(self, system, user, schema):
         self.prompts.append(user)
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
@@ -171,7 +171,7 @@ def test_client_speaks_the_openai_protocol():
         headers=client.client.headers,
         transport=httpx.MockTransport(handler),
     )
-    assert client.complete("s", "u") == "{}"
+    assert client.complete("s", "u", {}) == "{}"
     assert seen == {"path": "/v1/chat/completions", "key": "Bearer k"}
     assert client.embed("e", ["x"]) == [[1.0, 0.0]]
 
@@ -187,3 +187,10 @@ def test_work_order_and_pdf(index, stage, priority):
     assert order.status == "draft"
     assert not names_a_part(" ".join([order.summary, order.deadline, *order.tasks]))
     assert to_pdf(order).startswith(b"%PDF")
+
+
+def test_a_draft_can_only_point_at_what_exists(index):
+    found = index.search("interval")
+    properties = draft_schema(facts(), found)["properties"]["sentences"]["items"]["properties"]
+    assert properties["facts"]["items"]["enum"] == list(VALUES)
+    assert properties["notes"]["items"]["enum"] == [note.id for note in found]

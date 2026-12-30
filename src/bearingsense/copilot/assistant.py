@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import Final, Literal, Protocol
+from typing import Any, Final, Literal, Protocol
 
 import httpx
 import structlog
@@ -67,7 +67,7 @@ class Answer(BaseModel):
 class ChatModel(Protocol):
     """Anything that turns two prompts into JSON text."""
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, schema: dict[str, Any]) -> str:
         """Return the raw completion."""
         ...
 
@@ -81,7 +81,7 @@ class OpenAICompatible:
         self.model = model
         self.client = httpx.Client(base_url=base_url, headers=headers, timeout=timeout_s)
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, schema: dict[str, Any]) -> str:
         """Request a schema-constrained completion."""
         response = self.client.post(
             "/chat/completions",
@@ -97,7 +97,7 @@ class OpenAICompatible:
                 ],
                 "response_format": {
                     "type": "json_schema",
-                    "json_schema": {"name": "answer", "schema": Draft.model_json_schema()},
+                    "json_schema": {"name": "answer", "schema": schema},
                 },
             },
         )
@@ -109,6 +109,32 @@ class OpenAICompatible:
         response = self.client.post("/embeddings", json={"model": model, "input": list(texts)})
         response.raise_for_status()
         return [item["embedding"] for item in response.json()["data"]]
+
+
+def draft_schema(facts: AlertFacts, notes: Sequence[Note]) -> dict[str, Any]:
+    """Describe a draft that can only point at facts and notes that exist."""
+
+    def ids(names: list[str]) -> dict[str, Any]:
+        return {"type": "array", "items": {"type": "string", "enum": names}}
+
+    properties = {
+        "text": {"type": "string"},
+        "facts": ids(list(facts.by_id())),
+        "notes": ids([note.id for note in notes]),
+    }
+    sentence = {"type": "object", "properties": properties, "required": list(properties)}
+    return {
+        "type": "object",
+        "properties": {
+            "sentences": {
+                "type": "array",
+                "items": sentence,
+                "minItems": 1,
+                "maxItems": MAX_SENTENCES,
+            }
+        },
+        "required": ["sentences"],
+    }
 
 
 def violations(draft: Draft, facts: AlertFacts, notes: Sequence[Note]) -> list[str]:
@@ -207,9 +233,10 @@ class Assistant:
         notes = self.notes_for(facts, question)
         if self.model is not None:
             prompt = self._prompt(facts, notes, question)
+            schema = draft_schema(facts, notes)
             for attempt in range(self.attempts):
                 try:
-                    draft = Draft.model_validate_json(self.model.complete(SYSTEM, prompt))
+                    draft = Draft.model_validate_json(self.model.complete(SYSTEM, prompt, schema))
                 except (httpx.HTTPError, ValidationError, KeyError, ValueError) as error:
                     log.warning("assistant_call_failed", error=type(error).__name__)
                     continue
