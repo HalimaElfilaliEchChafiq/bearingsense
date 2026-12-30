@@ -78,7 +78,7 @@ services:
 
   # The language model of the assistant. It needs the values shown in .env.example.
   ollama: &ollama
-    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     profiles: [assistant]
     environment: { OLLAMA_CONTEXT_LENGTH: "4096", OLLAMA_NUM_PARALLEL: "1" }
     volumes: ["ollama:/root/.ollama"]
@@ -93,7 +93,7 @@ services:
     deploy: *gpu
 
   ollama-models:
-    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     profiles: [assistant, assistant-gpu]
     environment: { OLLAMA_HOST: "http://ollama:11434" }
     entrypoint: ["sh", "-c", "ollama pull ${BEARINGSENSE_LLM_MODEL:-qwen3.5:4b} && ollama pull ${BEARINGSENSE_EMBEDDING_MODEL:-qwen3-embedding:0.6b}"]
