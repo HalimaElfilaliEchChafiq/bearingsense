@@ -6,7 +6,7 @@ import pytest
 
 from bearingsense.copilot.assistant import Assistant, OpenAICompatible, draft_schema
 from bearingsense.copilot.facts import AlertFacts, Fact
-from bearingsense.copilot.guard import DISCLAIMER, names_a_part, unsupported_numbers
+from bearingsense.copilot.guard import DISCLAIMER, names_a_part, promises, unsupported_numbers
 from bearingsense.copilot.retrieval import NoteIndex, load_notes, tokenize
 from bearingsense.copilot.work_order import draft, to_pdf
 
@@ -271,3 +271,19 @@ def test_a_ratio_is_never_written_as_an_increase(index):
     model = Scripted(reply("The vibration level has risen by 4.2 times.", used=["level_ratio"]))
     answer = Assistant(index, model).answer(facts())
     assert answer.sentences[0].text == "The vibration level has risen to 4.2 times."
+
+
+@pytest.mark.parametrize(
+    ("text", "refused"),
+    [
+        ("You can run for 21 min.", True),
+        ("It will still last 52 min.", True),
+        ("Yes, several defects are present.", True),
+        ("The data does not show how long the bearing will run.", False),
+        ("The most likely remaining life is 52 min.", False),
+        ("Several parts can wear together.", False),
+        ("Yesterday's reference is not available.", False),
+    ],
+)
+def test_a_draft_never_promises(text, refused):
+    assert promises(text) is refused

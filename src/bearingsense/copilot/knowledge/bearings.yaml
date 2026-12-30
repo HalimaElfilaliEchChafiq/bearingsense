@@ -83,7 +83,8 @@
   title: What the band means
   source: "BearingSense documentation, docs/MODELS.md"
   text: >
-    The band is calibrated on bearings the model did not train on. It is designed to
-    contain the true remaining life most of the time, but it was measured on a small
-    number of bearings, so the real rate can differ. A wide band means that the data
+    The width of the band comes from errors measured on bearings kept out of training.
+    It is designed to contain the true remaining life most of the time. On new
+    bearings it did so less often than designed, because only a few bearings were
+    available for learning. A wide band means that the data
     does not support a precise answer yet.

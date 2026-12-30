@@ -16,6 +16,7 @@ from bearingsense.copilot.guard import (
     DISCLAIMER,
     admits_ignorance,
     names_a_part,
+    promises,
     quantities,
     unsupported_numbers,
 )
@@ -197,6 +198,8 @@ def violations(draft: Draft, facts: AlertFacts, notes: Sequence[Note]) -> list[s
         ]
         if names_a_part(sentence.text):
             problems.append("names a bearing part")
+        if promises(sentence.text):
+            problems.append("promises: give the estimate and its band, and never answer yes")
     if not any(s.notes or s.facts or admits_ignorance(s.text) for s in draft.sentences):
         problems.append("cites no note and no fact")
     return problems

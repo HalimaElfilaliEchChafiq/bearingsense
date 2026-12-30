@@ -38,6 +38,11 @@ PART: Final = (
 )
 NAMED_PART: Final = re.compile(rf"\b{PART}\b", re.IGNORECASE)
 ADMITS: Final = re.compile(r"\b(?:not|no|cannot|unknown|unavailable)\b|n't\b", re.IGNORECASE)
+PROMISE: Final = re.compile(
+    r"\b(?:can|will|could) (?:still |safely |keep )*(?:run|running|last|operate|continue)\b",
+    re.IGNORECASE,
+)
+YES: Final = re.compile(r"\s*yes\b", re.IGNORECASE)
 DISCLAIMER: Final = "The damaged part cannot be identified from this data."
 
 
@@ -83,3 +88,13 @@ def names_a_part(text: str) -> bool:
     is not left to a language model.
     """
     return NAMED_PART.search(text) is not None
+
+
+def promises(text: str) -> bool:
+    """Return whether a sentence promises a running time, or answers a plain yes.
+
+    A time left is an estimate, and the measurements never prove what a "yes" would claim.
+    """
+    if YES.match(text):
+        return True
+    return PROMISE.search(text) is not None and not admits_ignorance(text)

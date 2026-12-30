@@ -39,7 +39,7 @@ RUN apt-get update \
   && useradd --create-home --uid 10001 bearing \
   && install --directory --owner bearing /work /work/data /work/artifacts
 WORKDIR /work
-ENV PATH=/opt/venv/bin:$PATH BEARINGSENSE_DATA_DIR=/work/data BEARINGSENSE_ARTIFACTS_DIR=/work/artifacts
+ENV GIT_PYTHON_REFRESH=quiet PATH=/opt/venv/bin:$PATH BEARINGSENSE_DATA_DIR=/work/data BEARINGSENSE_ARTIFACTS_DIR=/work/artifacts
 COPY configs ./configs
 
 FROM common AS training
