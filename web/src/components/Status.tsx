@@ -3,7 +3,7 @@ import type { Stage } from '@/lib/api';
 import styles from './ui.module.css';
 
 const STAGES = {
-  healthy: { label: 'Steady', Icon: CircleCheck },
+  healthy: { label: 'No wear seen', Icon: CircleCheck },
   degrading: { label: 'Wearing', Icon: TriangleAlert },
   critical: { label: 'Plan now', Icon: OctagonAlert },
 } as const;

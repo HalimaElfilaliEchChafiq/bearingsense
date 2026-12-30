@@ -29,7 +29,7 @@ describe('fleet order', () => {
     expect(sortRows(rows, 'name', true).map((r) => r.bearing_id)).toEqual(['C', 'B', 'A']);
   });
   it('summarises only what exists', () => {
-    expect(headline(rows)).toBe('2 to plan now, 1 steady');
+    expect(headline(rows)).toBe('2 to plan now, 1 without wear');
   });
 });
 

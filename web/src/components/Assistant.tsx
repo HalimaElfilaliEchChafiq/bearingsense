@@ -9,6 +9,17 @@ import styles from './Assistant.module.css';
 
 const EVIDENCE_SHOWN = 5;
 
+/** Bring a new draft into view inside its rail, without moving the page. */
+function showDraft(draft: HTMLElement | null) {
+  const rail = draft?.closest('aside');
+  if (!draft || !rail || rail.scrollHeight <= rail.clientHeight) {
+    draft?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  const margin = Number.parseFloat(getComputedStyle(draft).scrollMarginTop) || 0;
+  rail.scrollTop += draft.getBoundingClientRect().top - rail.getBoundingClientRect().top - margin;
+}
+
 interface Props {
   bearingId: string;
   window: number;
@@ -98,9 +109,7 @@ export function Assistant({ bearingId, window, paused }: Props) {
           key={order.data.order.number}
           className={styles.draft}
           aria-label="Draft work order"
-          ref={(element) => {
-            element?.scrollIntoView({ block: 'nearest' });
-          }}
+          ref={showDraft}
         >
           <header>
             <h3>Work order, {bearingName(order.data.order.bearing_id)}</h3>

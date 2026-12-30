@@ -192,7 +192,8 @@ function Test({ results, product }: { results: TestResults; product: string }) {
         <section aria-labelledby="score">
           <h2 id="score">Official challenge score</h2>
           <p className="muted">
-            1 is perfect. Late predictions cost more than early ones. Lines show the 95 % range when
+            1 is perfect, and the axis stops below it to show the differences. Predictions that are
+            too long cost more than those that are too short. Lines show the 95 % range when
             bearings are resampled. The model in use was chosen on the learning bearings, before
             this test. Others did better here, but changing now would mean choosing on the answers.
           </p>

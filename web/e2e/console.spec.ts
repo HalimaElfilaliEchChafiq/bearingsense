@@ -29,8 +29,8 @@ test('the fleet puts the most urgent bearing first and opens it', async ({ page 
   const rows = page.locator('tbody tr');
   await expect(rows.first()).toContainText('Plan now');
   await accessible(page);
-  await page.getByText('Steady', { exact: true }).first().click();
-  await expect(rows.first()).toContainText('Steady');
+  await page.getByText('No wear seen', { exact: true }).first().click();
+  await expect(rows.first()).toContainText('No wear seen');
   await rows.first().getByRole('link').click();
   await expect(page).toHaveURL(/bearings\/Bearing/);
 });

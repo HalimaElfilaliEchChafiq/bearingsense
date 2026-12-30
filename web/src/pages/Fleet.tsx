@@ -53,7 +53,7 @@ export function headline(rows: readonly FleetRow[]): string {
   const parts = [
     [count('critical'), 'to plan now'],
     [count('degrading'), 'wearing'],
-    [count('healthy'), 'steady'],
+    [count('healthy'), 'without wear'],
   ] as const;
   return parts
     .filter(([n]) => n > 0)

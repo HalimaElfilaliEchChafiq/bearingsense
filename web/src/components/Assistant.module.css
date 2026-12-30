@@ -72,6 +72,8 @@
   font-size: var(--text-13);
 }
 .draft {
+  /* Height of the pinned estimate above. */
+  scroll-margin-top: 148px;
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4);
