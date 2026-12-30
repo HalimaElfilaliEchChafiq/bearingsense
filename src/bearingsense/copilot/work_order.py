@@ -21,6 +21,8 @@ from bearingsense.copilot.retrieval import Note
 Priority = Literal["planned", "high", "urgent"]
 PRIORITY: dict[str, Priority] = {"healthy": "planned", "degrading": "high", "critical": "urgent"}
 
+# Below this multiple of its early level, a worn bearing sounds normal again.
+QUIET_LEVEL = 1.2
 INK = colors.HexColor("#1B2430")
 RULE = colors.HexColor("#C9D0D8")
 
@@ -49,6 +51,7 @@ def draft(
     created = (now or datetime.now(UTC)).astimezone(UTC)
     urgent = facts.stage == "critical"
     healthy = facts.stage == "healthy"
+    quiet = urgent and float(facts.value("level_ratio", "2").split()[0]) < QUIET_LEVEL
     if healthy:
         tasks = [
             "Read the lubricant level and look for leaks, without opening the machine.",
@@ -72,9 +75,11 @@ def draft(
         summary=(
             "Vibration is at its usual level."
             if healthy
-            else f"Wear was detected {facts.value('since_onset')} ago. Vibration is now "
+            else f"The most likely time left is {facts.value('life')}, between "
+            f"{facts.value('life_low')} and {facts.value('life_high')}. "
+            f"Wear was detected {facts.value('since_onset')} ago. Vibration is now "
             f"{facts.value('level_ratio')} its level at the start."
-            + (" Failure may be close." if urgent else "")
+            + (" A quieter bearing is not a repaired one." if quiet else "")
         ),
         deadline=facts.advice,
         reliability=reliability,

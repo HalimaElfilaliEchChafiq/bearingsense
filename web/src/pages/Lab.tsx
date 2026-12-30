@@ -12,6 +12,12 @@ const LATE_LIMIT = 200;
 const SOON_LIMIT = 100;
 const ZERO = (100 * LATE_LIMIT) / (LATE_LIMIT + SOON_LIMIT);
 const SIGNS_SHOWN = 5;
+const OUTCOMES = {
+  useful: 'Useful',
+  early: 'Too early',
+  late: 'Too late',
+  missed: 'Missed',
+} as const;
 
 export function worstBearing(results: TestResults): string {
   const [first, ...rest] = results.bearings;
@@ -102,8 +108,8 @@ function Test({ results, product }: { results: TestResults; product: string }) {
         <div className={styles.title}>
           <h2 id="errors">Error on each test bearing</h2>
           <p className="muted">
-            Percent of the true remaining life, at the official cut-off. Left is too late, right is
-            too soon, worst first. A broken bar goes beyond {LATE_LIMIT} %.
+            Percent of the true remaining life, at the official cut-off. Left is too long, right is
+            too short, worst first. A broken bar goes beyond {LATE_LIMIT} %.
           </p>
         </div>
         <div className={styles.scroll}>
@@ -116,9 +122,9 @@ function Test({ results, product }: { results: TestResults; product: string }) {
                 <th scope="col" className={styles.wide}>
                   Error
                   <span className={styles.scale} aria-hidden>
-                    <span>{LATE_LIMIT} % too late</span>
+                    <span>{LATE_LIMIT} % too long</span>
                     <span style={{ left: `${ZERO}%` }}>0</span>
-                    <span>{SOON_LIMIT} % too soon</span>
+                    <span>{SOON_LIMIT} % too short</span>
                   </span>
                 </th>
                 <th scope="col">In the band</th>
@@ -142,7 +148,8 @@ function Test({ results, product }: { results: TestResults; product: string }) {
                         {bearingName(b.bearing_id)}
                       </button>
                       <span className={styles.detail}>
-                        {duration(b.actual_s)} left, said {duration(b.predicted_s)}
+                        {duration(b.actual_s)} left, said {duration(b.predicted_s)},{' '}
+                        {b.covered ? 'inside the band' : 'outside the band'}
                       </span>
                     </th>
                     <td className="data">{duration(b.actual_s)}</td>
@@ -160,12 +167,12 @@ function Test({ results, product }: { results: TestResults; product: string }) {
                           />
                         </div>
                         <span className="data">
-                          {Math.abs(b.error_percent).toFixed(0)} % {late ? 'too late' : 'too soon'}
+                          {Math.abs(b.error_percent).toFixed(0)} % {late ? 'too long' : 'too short'}
                         </span>
                       </div>
                     </td>
                     <td>{b.covered ? 'Yes' : 'No'}</td>
-                    <td className={styles.outcome}>{b.warning}</td>
+                    <td>{OUTCOMES[b.warning]}</td>
                   </tr>
                 );
               })}
@@ -197,7 +204,8 @@ function Test({ results, product }: { results: TestResults; product: string }) {
             A {percent(coverage.nominal)} band held the truth {percent(coverage.measured)} of the
             time over whole lives, and for {coverage.at_cut.inside} of {total} bearings at the
             cut-off. With so few bearings the real rate could be anywhere from{' '}
-            {percent(coverage.at_cut.low)} to {percent(coverage.at_cut.high)}.
+            {percent(coverage.at_cut.low)} to {percent(coverage.at_cut.high)}. The bar in the chart
+            is the range over whole lives.
           </p>
           <CoverageChart
             curve={coverage.curve}

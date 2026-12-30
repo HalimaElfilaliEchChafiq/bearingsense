@@ -40,6 +40,8 @@ export function readTheme(): Theme {
 
 export const GUTTER = { left: 62, right: 20, top: 30, bottom: 28 };
 const GAP = 34;
+/** Room for the event tags between the title of the level strip and its plot. */
+const EVENT_LANE = 24;
 const MIN_LEVEL = 0.5;
 const MIN_LABEL_ROOM = 90;
 const LEVELS = [1, 2, 5, 10, 20, 50] as const;
@@ -58,9 +60,12 @@ export interface Layout {
 }
 
 export function layout(width: number, height: number): Layout {
-  const usable = height - GUTTER.top - GUTTER.bottom - 2 * GAP;
+  const usable = height - GUTTER.top - GUTTER.bottom - 2 * GAP - EVENT_LANE;
   const spectrum = { top: GUTTER.top, height: usable * SHARE.spectrum };
-  const health = { top: spectrum.top + spectrum.height + GAP, height: usable * SHARE.health };
+  const health = {
+    top: spectrum.top + spectrum.height + GAP + EVENT_LANE,
+    height: usable * SHARE.health,
+  };
   const life = { top: health.top + health.height + GAP, height: usable * SHARE.life };
   return { width, height, spectrum, health, life };
 }
@@ -163,6 +168,25 @@ export function apart(a: number, b: number, distance = 16): [number, number] {
   return [a + shift, b - shift];
 }
 
+/**
+ * Left edges of two event tags in one lane. Each starts at its own line; when they would touch,
+ * the first one moves to the left of its line, and the second one follows when there is no room.
+ */
+export function tagLanes(
+  first: number,
+  firstWidth: number,
+  second: number,
+  secondWidth: number,
+  start: number,
+  end: number,
+): [number, number] {
+  const space = 4;
+  const after = Math.min(second, end - secondWidth);
+  if (first + firstWidth + space <= after) return [first, after];
+  const before = Math.max(Math.min(first, after - space) - firstWidth, start);
+  return [before, Math.max(after, before + firstWidth + space)];
+}
+
 export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene, t: Theme): void {
   const { line, bounds, pen, image } = scene;
   const period = line.period_s;
@@ -172,18 +196,19 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
   c.clearRect(0, 0, box.width, box.height);
   c.lineJoin = 'round';
 
-  const title = (strip: Strip, text: string, ...units: string[]) => {
+  const title = (strip: Strip, text: string, units: readonly string[], lift = 0) => {
+    const y = strip.top - 10 - lift;
     c.textAlign = 'left';
     c.textBaseline = 'alphabetic';
     c.fillStyle = t.ink;
     c.font = `600 13px ${t.fontUi}`;
-    c.fillText(text, GUTTER.left, strip.top - 10);
+    c.fillText(text, GUTTER.left, y);
     const width = c.measureText(text).width;
     c.fillStyle = t.muted;
     c.font = `400 12px ${t.fontUi}`;
     const start = GUTTER.left + width + 8;
     const unit = units.find((u) => start + c.measureText(u).width < right);
-    if (unit) c.fillText(unit, start, strip.top - 10);
+    if (unit) c.fillText(unit, start, y);
   };
   const gridline = (y: number, label: string) => {
     c.strokeStyle = t.rule;
@@ -218,12 +243,10 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
   };
 
   // Spectrogram
-  title(
-    box.spectrum,
-    'Vibration by frequency',
+  title(box.spectrum, 'Vibration by frequency', [
     'horizontal sensor, darker is stronger',
     'darker is stronger',
-  );
+  ]);
   c.strokeStyle = t.rule;
   c.strokeRect(GUTTER.left + 0.5, box.spectrum.top + 0.5, right - GUTTER.left, box.spectrum.height);
   const seen = pen + 1;
@@ -255,8 +278,8 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
   title(
     box.health,
     'Vibration level',
-    'compared with the start, dashed line is the wear limit',
-    'dashed: wear limit',
+    ['compared with the start, dashed line is the wear limit', 'dashed: wear limit'],
+    EVENT_LANE,
   );
   for (const v of LEVELS) if (v <= bounds.health) gridline(healthY(v), `${v}×`);
   clip(box.health, () => {
@@ -288,12 +311,10 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
 
   // Remaining life
   const lifeY = linear(0, bounds.life, box.life.top + box.life.height, box.life.top);
-  title(
-    box.life,
-    'Remaining life',
+  title(box.life, 'Remaining life', [
     'estimate and band, rough until wear is detected',
     'estimate and band',
-  );
+  ]);
   for (const v of timeTicks(bounds.life, 4)) gridline(lifeY(v), v === 0 ? '0' : duration(v));
   clip(box.life, () => {
     const begin = line.onset;
@@ -358,32 +379,39 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
   const base = box.height - GUTTER.bottom + 8;
   for (const v of timeTicks(bounds.total)) c.fillText(v === 0 ? 'start' : duration(v), x(v), base);
 
-  // Events
-  const flag = (window: number | null | undefined, color: string, text: string, row: number) => {
-    if (window === null || window === undefined || window > pen) return;
+  // Events: tags stay in their own lane, so they never cover a signal.
+  c.font = `600 12px ${t.fontUi}`;
+  const tagWidth = (text: string) => c.measureText(text).width + 12;
+  const flag = (window: number, color: string, text: string, left: number) => {
     const px = Math.round(at(window)) + 0.5;
     c.strokeStyle = color;
     c.lineWidth = 1.5;
     c.beginPath();
-    c.moveTo(px, box.health.top - 4);
+    c.moveTo(px, box.health.top - 6);
     c.lineTo(px, box.health.top + box.health.height);
     c.moveTo(px, box.life.top);
     c.lineTo(px, box.life.top + box.life.height);
     c.stroke();
     c.font = `600 12px ${t.fontUi}`;
-    const width = c.measureText(text).width + 12;
-    const crossed = px + width > at(pen) && px - width > GUTTER.left;
-    const left = crossed || px + width > right ? px - width : px;
-    const top = box.health.top - 4 + row * 22;
+    const top = box.health.top - EVENT_LANE;
     c.fillStyle = color;
-    c.fillRect(left, top, width, 20);
+    c.fillRect(left, top, tagWidth(text), 20);
     c.fillStyle = t.sheet;
     c.textAlign = 'left';
     c.textBaseline = 'middle';
     c.fillText(text, left + 6, top + 10.5);
   };
-  flag(line.onset, t.ink, 'Wear detected', 0);
-  flag(line.alert, t.critical, 'Alert', 1);
+  const [onset, alert] = [line.onset ?? Infinity, line.alert ?? Infinity];
+  const [wear, plan] = [tagWidth('Wear detected'), tagWidth('Alert')];
+  const [wearLeft, planLeft] = tagLanes(at(onset), wear, at(alert), plan, GUTTER.left, right);
+  if (onset <= pen)
+    flag(
+      onset,
+      t.ink,
+      'Wear detected',
+      alert <= pen ? wearLeft : Math.min(at(onset), right - wear),
+    );
+  if (alert <= pen) flag(alert, t.critical, 'Alert', planLeft);
 
   // Pen
   const px = Math.round(at(pen)) + 0.5;

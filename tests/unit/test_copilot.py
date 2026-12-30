@@ -250,3 +250,18 @@ def test_a_draft_can_only_point_at_what_exists(index):
     properties = draft_schema(facts(), found)["properties"]["sentences"]["items"]["properties"]
     assert properties["facts"]["items"]["enum"] == list(VALUES)
     assert properties["notes"]["items"]["enum"] == [note.id for note in found]
+
+
+def test_work_order_explains_an_alert_on_a_quiet_bearing(index):
+    loud = facts("critical")
+    quiet = loud.model_copy(
+        update={
+            "facts": [
+                fact.model_copy(update={"value": "0.7 times"}) if fact.id == "level_ratio" else fact
+                for fact in loud.facts
+            ]
+        }
+    )
+    assert "quieter" not in draft(loud, []).summary
+    assert draft(quiet, []).summary.endswith("A quieter bearing is not a repaired one.")
+    assert "52 min, between 21 min and 1 h 50 min" in draft(quiet, []).summary

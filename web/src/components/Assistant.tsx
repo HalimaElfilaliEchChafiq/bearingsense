@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { FileText } from 'lucide-react';
+import { ChevronRight, FileText, OctagonAlert } from 'lucide-react';
 import { useState, type SubmitEvent } from 'react';
 import { api, type Answer } from '@/lib/api';
 import { bearingName, clock, PERIOD_S } from '@/lib/format';
@@ -32,7 +32,7 @@ export function Assistant({ bearingId, window, paused }: Props) {
   };
 
   return (
-    <section className={styles.panel} aria-label="Assistant">
+    <section id="assistant" className={styles.panel} aria-label="Assistant">
       <h2>Assistant</h2>
       <form onSubmit={ask} className={styles.form}>
         <label className="visually-hidden" htmlFor="question">
@@ -105,6 +105,9 @@ export function Assistant({ bearingId, window, paused }: Props) {
           <header>
             <h3>Work order, {bearingName(order.data.order.bearing_id)}</h3>
             <span className={styles.priority} data-priority={order.data.order.priority}>
+              {order.data.order.priority === 'urgent' && (
+                <OctagonAlert size={14} strokeWidth={2} aria-hidden />
+              )}
               {order.data.order.priority}
             </span>
           </header>
@@ -158,12 +161,15 @@ function Explanation({ at, answer }: { at: number; answer: Answer }) {
           ))}
         </p>
       ))}
-      <p className={styles.limit}>{answer.limitation}</p>
+      {!answer.sentences.some((sentence) => sentence.text.includes('cannot be identified')) && (
+        <p className={styles.limit}>{answer.limitation}</p>
+      )}
       <ol className={styles.sources}>
         {answer.citations.map((citation) => (
           <li key={citation.id} id={`note-${citation.id}`}>
             <details>
               <summary>
+                <ChevronRight size={14} aria-hidden />
                 <span className="data">{numbers.get(citation.id)}</span> {citation.title}
               </summary>
               <p>{citation.text}</p>

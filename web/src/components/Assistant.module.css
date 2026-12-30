@@ -45,8 +45,22 @@
   font-size: var(--text-13);
 }
 .sources summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   cursor: pointer;
   padding: 2px 0;
+  list-style: none;
+}
+.sources summary::-webkit-details-marker {
+  display: none;
+}
+.sources summary svg {
+  flex: none;
+  transition: transform var(--fast) var(--ease);
+}
+.sources details[open] summary svg {
+  transform: rotate(90deg);
 }
 .sources p {
   padding: var(--space-1) 0 var(--space-1) var(--space-4);
@@ -78,6 +92,9 @@
   font-weight: 640;
 }
 .priority {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   padding: 1px var(--space-2);
   border-radius: var(--radius);
   background: var(--healthy-tint);

@@ -4,6 +4,7 @@ import { percent } from '@/lib/format';
 import styles from './ui.module.css';
 
 export function Drivers({ drivers }: { drivers: readonly Driver[] }) {
+  const rest = 1 - drivers.reduce((sum, driver) => sum + driver.share, 0);
   return (
     <ul className={styles.drivers}>
       {drivers.map((driver) => (
@@ -25,6 +26,12 @@ export function Drivers({ drivers }: { drivers: readonly Driver[] }) {
           </span>
         </li>
       ))}
+      {rest >= 0.005 && (
+        <li className={styles.driver}>
+          <span className="muted">All other signs</span>
+          <span className="muted data">{percent(rest)}</span>
+        </li>
+      )}
     </ul>
   );
 }

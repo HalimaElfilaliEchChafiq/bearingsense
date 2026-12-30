@@ -61,7 +61,7 @@ test('the assistant explains with a source and never names a part', async ({ pag
   await page.goto('/bearings/Bearing1_3');
   await page.getByRole('button', { name: 'Explain' }).click();
   const panel = page.getByRole('region', { name: 'Assistant' });
-  await expect(panel).toContainText('The damaged part cannot be identified from this data.');
+  await expect(panel).toContainText(/damaged part cannot be identified/i);
   await expect(panel.locator('a[href^="#note-"]').first()).toBeVisible();
   await expect(panel).not.toContainText(/outer ring|inner ring|\bcage\b/i);
   await accessible(page);

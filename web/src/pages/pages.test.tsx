@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { apart, layout, ranges } from '@/charts/sheet';
+import { apart, layout, ranges, tagLanes } from '@/charts/sheet';
 import { api } from '@/lib/api';
 import { report, row, timeline } from '@/stories/fixtures';
 import { decodeSpectra, driversAt } from './Asset';
@@ -57,6 +57,19 @@ describe('asset helpers', () => {
     };
     expect(ranges(line, 10, false)).toEqual(ranges(shorter, 10, false));
     expect(ranges(line, 39, false).total).toBeGreaterThan(39 * line.period_s);
+  });
+  it('keeps the event tags apart, inside the sheet', () => {
+    expect(tagLanes(100, 90, 300, 40, 60, 1000)).toEqual([100, 300]);
+    for (const [first, second] of [
+      [200, 210],
+      [62, 64],
+      [960, 990],
+    ] as const) {
+      const [a, b] = tagLanes(first, 90, second, 40, 60, 1000);
+      expect(a).toBeGreaterThanOrEqual(60);
+      expect(b).toBeGreaterThanOrEqual(a + 90);
+      expect(b + 40).toBeLessThanOrEqual(1000);
+    }
   });
   it('separates labels that would overlap', () => {
     expect(apart(10, 50)).toEqual([10, 50]);

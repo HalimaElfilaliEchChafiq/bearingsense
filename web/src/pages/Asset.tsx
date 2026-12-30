@@ -200,13 +200,16 @@ function Monitor({ detail }: { detail: AssetDetail }) {
             {stage === 'healthy' && (
               <p className="muted">No sign of wear yet, so the estimate is broad.</p>
             )}
-            {coverage && (
-              <p className={styles.caution}>
-                This band is designed to hold the truth {percent(coverage.nominal)} of the time. On
-                the test bearings it held it {percent(coverage.measured)} of the time.
-              </p>
-            )}
+            <a href="#assistant" className={styles.jump}>
+              Ask the assistant or draft a work order
+            </a>
           </section>
+          {coverage && (
+            <p className={styles.caution}>
+              This band is designed to hold the truth {percent(coverage.nominal)} of the time. On
+              the test bearings it held it {percent(coverage.measured)} of the time.
+            </p>
+          )}
           <Assistant bearingId={line.bearing_id} window={pen} paused={!playing} />
           <section>
             <h2>Vibration now</h2>

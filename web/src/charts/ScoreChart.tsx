@@ -4,12 +4,14 @@ import styles from './small.module.css';
 
 type Entry = [string, TestResults['models'][string]];
 
-const TICKS = [0, 0.2, 0.4, 0.6, 0.8, 1] as const;
+const STEP = 0.1;
 
 /** Score of each model with its interval; best score first, the product highlighted. */
 export function ScoreChart({ models, product }: { models: readonly Entry[]; product: string }) {
   const rows = [...models].sort((a, b) => b[1].score - a[1].score);
-  const x = linear(0, 1, 0, 100);
+  const steps = Math.ceil(Math.max(...rows.map(([, model]) => model.score_high)) / STEP);
+  const x = linear(0, steps * STEP, 0, 100);
+  const ticks = Array.from({ length: steps + 1 }, (_, index) => index * STEP);
   return (
     <div className={styles.scores}>
       {rows.map(([name, model]) => (
@@ -35,9 +37,9 @@ export function ScoreChart({ models, product }: { models: readonly Entry[]; prod
       <div className={styles.row} aria-hidden>
         <span />
         <span className={styles.ticks}>
-          {TICKS.map((tick) => (
+          {ticks.map((tick) => (
             <span key={tick} style={{ left: `${x(tick)}%` }}>
-              {tick}
+              {tick === 0 ? '0' : tick.toFixed(1)}
             </span>
           ))}
         </span>

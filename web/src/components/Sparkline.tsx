@@ -9,11 +9,13 @@ interface Props {
 
 const WIDTH = 132;
 const HEIGHT = 36;
+const LOWEST = 0.4;
 
 export function Sparkline({ values, label, max }: Props) {
   const x = linear(0, Math.max(values.length - 1, 1), 2, WIDTH - 5);
-  const y = linear(0, max, HEIGHT - 3, 3);
-  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(Math.min(v, max)).toFixed(1)}`);
+  const height = linear(Math.log(LOWEST), Math.log(max), HEIGHT - 3, 3);
+  const y = (value: number) => height(Math.log(Math.min(Math.max(value, LOWEST), max)));
+  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
   const last = values.at(-1) ?? 0;
   return (
     <svg width={WIDTH} height={HEIGHT} role="img" aria-label={label}>
@@ -25,7 +27,7 @@ export function Sparkline({ values, label, max }: Props) {
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      <circle cx={x(values.length - 1)} cy={y(Math.min(last, max))} r="2.5" fill="var(--ink)" />
+      <circle cx={x(values.length - 1)} cy={y(last)} r="2.5" fill="var(--ink)" />
     </svg>
   );
 }

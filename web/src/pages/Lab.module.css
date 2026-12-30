@@ -144,9 +144,6 @@
 .table tr[data-selected='true'] .axis span[data-cut='true']::after {
   background: var(--accent-tint);
 }
-.outcome {
-  text-transform: capitalize;
-}
 .reason {
   padding-left: var(--space-4);
   border-left: 2px solid var(--accent);

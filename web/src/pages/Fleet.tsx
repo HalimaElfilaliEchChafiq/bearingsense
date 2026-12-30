@@ -16,7 +16,7 @@ const URGENCY: Record<Stage, number> = { critical: 0, degrading: 1, healthy: 2 }
 
 const COLUMNS = {
   urgency: {
-    label: 'Status and main sign',
+    label: 'Status and main factor',
     value: (r: FleetRow) => URGENCY[r.stage] * 1e7 + r.low_s,
   },
   name: { label: 'Bearing', value: (r: FleetRow) => r.bearing_id },
@@ -42,7 +42,7 @@ export function fallen(row: FleetRow): boolean {
   return row.stage !== 'healthy' && Math.max(...row.trend) > FALLEN * row.level_ratio;
 }
 
-/** The strongest sign that shortens the estimate, which is what a warning rests on. */
+/** The factor that shortens the estimate most, which is what a warning rests on. */
 function MainSign({ row }: { row: FleetRow }) {
   const sign = row.drivers.find((driver) => driver.direction === 'shorter');
   return sign ? <span className={styles.sub}>{sign.sign}</span> : null;
@@ -196,7 +196,13 @@ export function Fleet() {
                     </div>
                   </td>
                   <td>
-                    <Interval life={row.life_s} low={row.low_s} high={row.high_s} max={lifeMax} />
+                    <Interval
+                      life={row.life_s}
+                      low={row.low_s}
+                      high={row.high_s}
+                      max={lifeMax}
+                      rough={row.stage === 'healthy'}
+                    />
                   </td>
                   <td>
                     <span className="data">{row.level_ratio.toFixed(1)}×</span>

@@ -58,8 +58,8 @@ export function CoverageChart({ curve, range }: Props) {
             y2={y(range.high)}
             className={styles.spread}
           />
-          <text x={x(range.nominal) + 12} y={y(range.low) + 4}>
-            95 % range
+          <text x={x(range.nominal) + 8} y={y(range.low) + 20} textAnchor="middle">
+            95 % range, whole lives
           </text>
         </>
       )}

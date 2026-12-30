@@ -90,10 +90,21 @@
 }
 .axis span {
   position: absolute;
+  white-space: nowrap;
   transform: translateX(-50%);
 }
 .axis span:first-child {
   transform: none;
+}
+.axis span:last-child {
+  transform: translateX(-100%);
+}
+.interval[data-rough='true'] strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+.interval[data-rough='true'] .band {
+  opacity: 0.2;
 }
 .track {
   position: relative;
