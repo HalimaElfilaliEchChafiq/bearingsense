@@ -17,6 +17,7 @@ from bearingsense.labels.onset import OnsetConfig, threshold
 from bearingsense.labels.targets import Stage
 from bearingsense.models.artifacts import load_bundle, save_bundle
 from bearingsense.models.base import LifeModel, Run
+from bearingsense.models.classical import MeanLife
 from bearingsense.models.conformal import ConformalBand
 from bearingsense.models.explain import DRIVER_STRIDE, Explainer
 from bearingsense.serving.timeline import Timeline
@@ -32,9 +33,14 @@ class Predictor:
 
     model: LifeModel
     band: ConformalBand
-    explainer: Explainer
+    explainer: Explainer | None
     onset_config: OnsetConfig
     alert_config: AlertConfig
+
+    @classmethod
+    def features_only(cls) -> Predictor:
+        """Return a predictor that computes features before any model exists."""
+        return cls(MeanLife(), ConformalBand(), None, OnsetConfig(), AlertConfig())
 
     @property
     def name(self) -> str:
@@ -43,9 +49,7 @@ class Predictor:
 
     def save(self, folder: Path) -> None:
         """Write the bundle."""
-        save_bundle(
-            folder, self.model, self.band, self.explainer, self.onset_config, self.alert_config
-        )
+        save_bundle(folder, self.model, self.band, self.onset_config, self.alert_config)
 
     @classmethod
     def load(cls, folder: Path) -> Predictor:
@@ -99,7 +103,7 @@ class Predictor:
             low_s=rounded(low, 0),
             high_s=rounded(high, 0),
             stage=stages,
-            drivers=self.explainer.drivers(run, rows),
+            drivers=[] if self.explainer is None else self.explainer.drivers(run, rows),
             driver_stride=DRIVER_STRIDE,
             onset=run.onset,
             alert=alert,

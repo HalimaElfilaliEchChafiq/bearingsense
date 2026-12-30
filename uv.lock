@@ -236,6 +236,7 @@ name = "bearingsense"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "catboost" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "joblib" },
@@ -269,7 +270,6 @@ gpu = [
 ]
 train = [
     { name = "captum" },
-    { name = "catboost" },
     { name = "matplotlib" },
     { name = "mlflow" },
     { name = "optuna" },
@@ -301,7 +301,7 @@ notebooks = [
 [package.metadata]
 requires-dist = [
     { name = "captum", marker = "extra == 'train'" },
-    { name = "catboost", marker = "extra == 'train'" },
+    { name = "catboost" },
     { name = "chronos-forecasting", marker = "extra == 'foundation'" },
     { name = "fastapi" },
     { name = "httpx" },

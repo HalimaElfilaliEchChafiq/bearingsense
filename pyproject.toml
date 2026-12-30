@@ -7,6 +7,7 @@ license = "MIT"
 authors = [{ name = "Halima Elfilali Ech-Chafiq" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "catboost",
   "fastapi",
   "httpx",
   "joblib",
@@ -33,7 +34,7 @@ bearingsense = "bearingsense.cli:app"
 [project.optional-dependencies]
 cpu = ["torch==2.16.0"]
 gpu = ["torch==2.16.0"]
-train = ["captum", "catboost", "mlflow", "optuna", "shap", "matplotlib"]
+train = ["captum", "mlflow", "optuna", "shap", "matplotlib"]
 foundation = ["chronos-forecasting"]
 
 [dependency-groups]
@@ -102,6 +103,11 @@ max-args = 8
 strict = true
 packages = ["bearingsense"]
 mypy_path = "src"
+
+[[tool.mypy.overrides]]
+# These packages ship no type information.
+module = ["catboost", "joblib", "pyarrow.*", "pywt", "reportlab.*", "scipy.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

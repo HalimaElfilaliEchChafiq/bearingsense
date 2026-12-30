@@ -34,7 +34,7 @@ def predictor() -> Predictor:
     band = ConformalBand().fit([item.calibration for item in held_out.values()])
     model = build_model()
     model.fit(runs)
-    return Predictor(model, band, Explainer(model.members[0]), OnsetConfig(), AlertConfig(600))
+    return Predictor(model, band, Explainer(model), OnsetConfig(), AlertConfig(600))
 
 
 @pytest.fixture(scope="session")

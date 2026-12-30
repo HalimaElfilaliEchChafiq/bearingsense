@@ -7,6 +7,7 @@ from typing import Final
 
 import lightgbm as lgb
 import numpy as np
+from catboost import CatBoostRegressor, Pool
 from numpy.typing import NDArray
 
 from bearingsense.data.catalog import WINDOW_PERIOD_S
@@ -20,9 +21,24 @@ MIN_LIFE_S: Final = float(WINDOW_PERIOD_S)
 MIN_GROWTH: Final = 1e-5
 
 
-def log_target(run: Run) -> Array:
-    """Log remaining life: errors become relative, as in the official score."""
-    return np.log(np.maximum(run.target_s, MIN_LIFE_S))
+def log_target(run: Run, capped: bool = False) -> Array:
+    """Log remaining life: errors become relative, as in the official score.
+
+    ``capped`` gives the piecewise target: constant until wear is detected, then falling.
+    """
+    life = run.target_s
+    if capped and run.onset is not None:
+        life = np.minimum(life, life[run.onset])
+    return np.log(np.maximum(life, MIN_LIFE_S))
+
+
+def pooled_windows(runs: Sequence[Run], capped: bool = False) -> tuple[Array, Array, Array]:
+    """Stack inputs, targets and weights; every bearing carries the same total weight."""
+    return (
+        np.concatenate([tabular(run)[0] for run in runs]),
+        np.concatenate([log_target(run, capped) for run in runs]),
+        np.concatenate([np.full(len(run), 1000 / len(run)) for run in runs]),
+    )
 
 
 class MeanLife(LifeModel):
@@ -92,21 +108,64 @@ class GradientBoosting(LifeModel):
 
     def fit(self, runs: Sequence[Run]) -> None:
         """Train on all windows of the training bearings."""
-        inputs = [tabular(run) for run in runs]
-        self.feature_names = inputs[0][1]
-        weight = np.concatenate([np.full(len(run), 1000 / len(run)) for run in runs])
-        data = lgb.Dataset(
-            np.concatenate([values for values, _ in inputs]),
-            np.concatenate([log_target(run) for run in runs]),
-            weight=weight,
-            feature_name=self.feature_names,
-        )
+        self.feature_names = tabular(runs[0])[1]
+        values, target, weight = pooled_windows(runs)
+        data = lgb.Dataset(values, target, weight=weight, feature_name=self.feature_names)
         self.booster = lgb.train(self.params, data, self.rounds)
 
     def predict(self, run: Run) -> Array:
         """Predict each window independently."""
         values, _ = tabular(run)
         return np.exp(np.asarray(self.booster.predict(values), dtype=np.float64))
+
+    def contributions(self, values: Array) -> Array:
+        """Exact SHAP values per input, in log remaining life."""
+        return np.asarray(self.booster.predict(values, pred_contrib=True))[:, :-1]
+
+
+class SymmetricTrees(LifeModel):
+    """CatBoost on trends, on the plain target or on the target capped at wear onset."""
+
+    name = "catboost"
+
+    def __init__(
+        self,
+        params: dict[str, float | int | str] | None = None,
+        capped: bool = False,
+        seed: int = 0,
+    ) -> None:
+        """Merge the given parameters over the values found by a bounded search."""
+        self.params: dict[str, float | int | str] = {
+            "iterations": 400,
+            "learning_rate": 0.026,
+            "depth": 3,
+            "l2_leaf_reg": 3.1,
+            "rsm": 0.83,
+            "loss_function": "MAE",
+            "thread_count": 4,
+        }
+        self.params.update(params or {})
+        self.capped = capped
+        self.seed = seed
+
+    def fit(self, runs: Sequence[Run]) -> None:
+        """Train on all windows of the training bearings."""
+        self.feature_names = tabular(runs[0])[1]
+        values, target, weight = pooled_windows(runs, self.capped)
+        self.booster = CatBoostRegressor(
+            random_seed=self.seed, verbose=0, allow_writing_files=False, **self.params
+        )
+        self.booster.fit(values, target, sample_weight=weight)
+
+    def predict(self, run: Run) -> Array:
+        """Predict each window independently."""
+        values, _ = tabular(run)
+        return np.exp(np.asarray(self.booster.predict(values), dtype=np.float64))
+
+    def contributions(self, values: Array) -> Array:
+        """Exact SHAP values per input, in log remaining life."""
+        shap = self.booster.get_feature_importance(Pool(values), type="ShapValues")
+        return np.asarray(shap, dtype=np.float64)[:, :-1]
 
 
 class SimilarLives(LifeModel):

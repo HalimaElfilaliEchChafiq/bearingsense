@@ -9,7 +9,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from bearingsense.models.base import LifeModel, Run
-from bearingsense.models.classical import ExponentialWear, GradientBoosting, MeanLife, SimilarLives
+from bearingsense.models.classical import (
+    ExponentialWear,
+    GradientBoosting,
+    MeanLife,
+    SimilarLives,
+    SymmetricTrees,
+)
 
 Array = NDArray[np.float64]
 Factory = Callable[[], LifeModel]
@@ -38,11 +44,44 @@ class Blend(LifeModel):
         return result
 
 
+SEEDS: Final = (0, 1, 2)
+NETWORKS: Final = ("gru", "tcn", "cnn")
+
+
+def _boosting() -> LifeModel:
+    return Blend([GradientBoosting({"seed": seed}) for seed in SEEDS], "lightgbm")
+
+
+def _trees(name: str, targets: Sequence[bool]) -> Factory:
+    def build() -> LifeModel:
+        members = [SymmetricTrees(capped=capped, seed=seed) for capped in targets for seed in SEEDS]
+        return Blend(members, name)
+
+    return build
+
+
 CLASSICAL: Final[dict[str, Factory]] = {
     "mean_life": MeanLife,
     "exponential_wear": ExponentialWear,
     "similar_lives": SimilarLives,
-    "lightgbm": GradientBoosting,
+    "lightgbm": _boosting,
+    "catboost": _trees("catboost", [False]),
+    "catboost_capped": _trees("catboost_capped", [True]),
+    "catboost_pair": _trees("catboost_pair", [False, True]),
+}
+BASELINES: Final = ("mean_life", "exponential_wear")
+SELECTED: Final = "catboost_pair"
+LABELS: Final[dict[str, str]] = {
+    "mean_life": "Average life",
+    "exponential_wear": "Exponential wear curve",
+    "similar_lives": "Similar lives",
+    "lightgbm": "LightGBM",
+    "catboost": "CatBoost, plain target",
+    "catboost_capped": "CatBoost, capped target",
+    "catboost_pair": "CatBoost, both targets",
+    "gru": "GRU",
+    "tcn": "TCN",
+    "cnn": "Spectrogram CNN",
 }
 
 
@@ -52,7 +91,11 @@ def neural_factory(architecture: str, device: str = "auto") -> Factory:
     def build() -> LifeModel:
         from bearingsense.models.neural import NetworkConfig, SequenceModel  # noqa: PLC0415
 
-        return SequenceModel(NetworkConfig(architecture=architecture), device)  # type: ignore[arg-type]
+        members = [
+            SequenceModel(NetworkConfig(architecture=architecture, seed=seed), device)  # type: ignore[arg-type]
+            for seed in SEEDS
+        ]
+        return Blend(members, architecture)
 
     return build
 
@@ -61,6 +104,6 @@ def factory(name: str, device: str = "auto") -> Factory:
     """Look up a model by name."""
     if name in CLASSICAL:
         return CLASSICAL[name]
-    if name in {"gru", "tcn", "cnn"}:
+    if name in NETWORKS:
         return neural_factory(name, device)
     raise KeyError(f"Unknown model {name!r}")

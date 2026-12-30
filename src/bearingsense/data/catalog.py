@@ -6,6 +6,7 @@ Winners", FEMTO-ST Institute, sections 3.2, 4.1, 5.2 and appendix A.1.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Final, Literal
 
@@ -85,6 +86,21 @@ OFFICIAL_RUL_S: Final[dict[str, float]] = {
     "Bearing3_3": 820.0,
 }
 
+# Windows given to the challenge participants before the recording was cut.
+CUT_WINDOWS: Final[dict[str, int]] = {
+    "Bearing1_3": 1802,
+    "Bearing1_4": 1139,
+    "Bearing1_5": 2302,
+    "Bearing1_6": 2302,
+    "Bearing1_7": 1502,
+    "Bearing2_3": 1202,
+    "Bearing2_4": 612,
+    "Bearing2_5": 2002,
+    "Bearing2_6": 572,
+    "Bearing2_7": 172,
+    "Bearing3_3": 352,
+}
+
 TEST_BEARINGS: Final = tuple(OFFICIAL_RUL_S)
 ALL_BEARINGS: Final = LEARNING_BEARINGS + TEST_BEARINGS
 
@@ -98,6 +114,15 @@ def condition_of(bearing_id: str) -> Condition:
     if condition is None:
         raise ValueError(f"Unknown operating condition in {bearing_id!r}")
     return condition
+
+
+def life_windows(bearing_id: str) -> int:
+    """Windows from the start to the official failure of a test bearing.
+
+    The rig kept recording Bearing1_4 for 2,551 s after its official failure, so the length
+    of a file is not the life of the bearing.
+    """
+    return CUT_WINDOWS[bearing_id] + math.ceil(OFFICIAL_RUL_S[bearing_id] / WINDOW_PERIOD_S)
 
 
 def split_of(bearing_id: str) -> Split:

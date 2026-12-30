@@ -10,11 +10,18 @@ from typing import Any, Final
 
 import lightgbm as lgb
 import numpy as np
+from catboost import CatBoostRegressor
 
 from bearingsense.labels.alerts import AlertConfig
 from bearingsense.labels.onset import OnsetConfig
 from bearingsense.models.base import LifeModel
-from bearingsense.models.classical import ExponentialWear, GradientBoosting, MeanLife, SimilarLives
+from bearingsense.models.classical import (
+    ExponentialWear,
+    GradientBoosting,
+    MeanLife,
+    SimilarLives,
+    SymmetricTrees,
+)
 from bearingsense.models.conformal import ConformalBand
 from bearingsense.models.explain import Explainer
 from bearingsense.models.zoo import Blend
@@ -27,7 +34,9 @@ class ArtifactError(RuntimeError):
     """A model file is missing, damaged or of an unknown format."""
 
 
-def _write_model(folder: Path, key: str, model: LifeModel) -> dict[str, Any]:
+def _write_model(  # noqa: PLR0911 - one return per kind
+    folder: Path, key: str, model: LifeModel
+) -> dict[str, Any]:
     if isinstance(model, Blend):
         parts = [_write_model(folder, f"{key}_{i}", part) for i, part in enumerate(model.members)]
         return {"kind": "blend", "name": model.name, "members": parts}
@@ -36,6 +45,12 @@ def _write_model(folder: Path, key: str, model: LifeModel) -> dict[str, Any]:
             model.booster.model_to_string(), encoding="utf-8", newline="\n"
         )
         return {"kind": "lightgbm", "file": f"{key}.txt", "features": model.feature_names}
+    if isinstance(model, SymmetricTrees):
+        model.booster.save_model(str(folder / f"{key}.cbm"))
+        return {
+            "kind": "catboost", "file": f"{key}.cbm", "features": model.feature_names,
+            "capped": model.capped, "seed": model.seed,
+        }  # fmt: skip
     if isinstance(model, SimilarLives):
         np.savez_compressed(
             folder / f"{key}.npz",
@@ -62,7 +77,9 @@ def _write_model(folder: Path, key: str, model: LifeModel) -> dict[str, Any]:
     raise ArtifactError(f"Cannot save a model of type {type(model).__name__}")
 
 
-def _read_model(folder: Path, meta: dict[str, Any]) -> LifeModel:
+def _read_model(  # noqa: PLR0911 - one return per kind
+    folder: Path, meta: dict[str, Any]
+) -> LifeModel:
     kind = meta["kind"]
     if kind == "blend":
         return Blend([_read_model(folder, part) for part in meta["members"]], meta["name"])
@@ -72,6 +89,12 @@ def _read_model(folder: Path, meta: dict[str, Any]) -> LifeModel:
         text = (folder / meta["file"]).read_text(encoding="utf-8")
         boosting.booster = lgb.Booster(model_str=text)
         return boosting
+    if kind == "catboost":
+        trees = SymmetricTrees(capped=meta["capped"], seed=meta["seed"])
+        trees.feature_names = list(meta["features"])
+        trees.booster = CatBoostRegressor()
+        trees.booster.load_model(str(folder / meta["file"]))
+        return trees
     if kind == "similar_lives":
         similar = SimilarLives(meta["windows"], meta["neighbours"], meta["stride"])
         with np.load(folder / meta["file"], allow_pickle=False) as arrays:
@@ -107,7 +130,6 @@ def save_bundle(
     folder: Path,
     model: LifeModel,
     band: ConformalBand,
-    explainer: Explainer,
     onset: OnsetConfig,
     alert: AlertConfig,
 ) -> None:
@@ -118,7 +140,6 @@ def save_bundle(
     manifest = {
         "format": FORMAT,
         "model": _write_model(folder, "model", model),
-        "explainer": _write_model(folder, "explainer", explainer.model),
         "band": {"level": band.level, "before": band.offsets[False], "after": band.offsets[True]},
         "onset": asdict(onset),
         "alert": asdict(alert),
@@ -142,13 +163,11 @@ def load_bundle(folder: Path) -> Bundle:
         False: tuple(manifest["band"]["before"]),
         True: tuple(manifest["band"]["after"]),
     }
-    explainer = _read_model(folder, manifest["explainer"])
-    if not isinstance(explainer, GradientBoosting):
-        raise ArtifactError("The explainer must be a boosting model")
+    model = _read_model(folder, manifest["model"])
     return (
-        _read_model(folder, manifest["model"]),
+        model,
         band,
-        Explainer(explainer),
+        Explainer(model),
         OnsetConfig(**manifest["onset"]),
         AlertConfig(**manifest["alert"]),
     )

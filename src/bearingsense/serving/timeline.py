@@ -70,6 +70,8 @@ class Timeline(BaseModel):
 
     def drivers_at(self, window: int) -> list[Driver]:
         """Return the latest drivers known at a window."""
+        if not self.drivers:
+            return []
         return self.drivers[min(window // self.driver_stride, len(self.drivers) - 1)]
 
     def events_until(self, window: int) -> list[Event]:

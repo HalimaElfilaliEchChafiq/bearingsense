@@ -8,9 +8,10 @@ from typing import Final
 import numpy as np
 from numpy.typing import NDArray
 
-from bearingsense.models.base import Run
-from bearingsense.models.classical import GradientBoosting
+from bearingsense.models.base import LifeModel, Run
+from bearingsense.models.classical import GradientBoosting, SymmetricTrees
 from bearingsense.models.inputs import tabular
+from bearingsense.models.zoo import Blend
 from bearingsense.serving.timeline import Driver
 
 Array = NDArray[np.float64]
@@ -42,20 +43,36 @@ def sign_of(feature: str) -> str:
     return "Speed and load"
 
 
-class Explainer:
-    """Exact tree SHAP values of the boosting model, summed by sign."""
+Trees = GradientBoosting | SymmetricTrees
 
-    def __init__(self, model: GradientBoosting) -> None:
-        """Keep the fitted boosting model."""
-        self.model = model
-        signs = [sign_of(name) for name in model.feature_names]
+
+def tree_members(model: LifeModel) -> list[Trees]:
+    """List the fitted tree models inside a model."""
+    if isinstance(model, Blend):
+        return [tree for member in model.members for tree in tree_members(member)]
+    return [model] if isinstance(model, GradientBoosting | SymmetricTrees) else []
+
+
+class Explainer:
+    """Exact tree SHAP values, averaged over the trees of a blend and summed by sign.
+
+    A blend averages its members in log space, so the mean of their SHAP values is the SHAP
+    value of the blend itself when every member is a tree model.
+    """
+
+    def __init__(self, model: LifeModel) -> None:
+        """Keep the fitted tree models."""
+        self.trees = tree_members(model)
+        if not self.trees:
+            raise ValueError(f"{model.name} has no tree model to explain")
+        signs = [sign_of(name) for name in self.trees[0].feature_names]
         self.signs = sorted(set(signs))
         self._groups = np.array([self.signs.index(sign) for sign in signs])
 
     def contributions(self, run: Run, rows: NDArray[np.int64]) -> Array:
         """Return ``(rows, signs)`` contributions in log remaining life."""
         values = tabular(run)[0][rows]
-        raw = np.asarray(self.model.booster.predict(values, pred_contrib=True))[:, :-1]
+        raw = np.mean([tree.contributions(values) for tree in self.trees], axis=0)
         out = np.zeros((len(rows), len(self.signs)))
         for column in range(raw.shape[1]):
             out[:, self._groups[column]] += raw[:, column]

@@ -26,7 +26,7 @@ MIRROR_URL = (
     "https://codeload.github.com/Lucky-Loek/ieee-phm-2012-data-challenge-dataset/zip/"
     + MIRROR_COMMIT
 )
-ARCHIVE_DIGEST = "pending"
+ARCHIVE_DIGEST = "c1acdc3028149e20ab3507d8e617ea691c581da937c0e157f634c3c72318be4e"
 CHUNK_BYTES = 1 << 20
 TIMEOUT_S = 60.0
 

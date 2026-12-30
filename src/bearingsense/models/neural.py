@@ -245,7 +245,7 @@ class SequenceModel(LifeModel):
         rows = history_index(len(run), self.config.history, self.config.stride)
         index = torch.as_tensor(rows, device=self.device)
         with torch.inference_mode():
-            parts = [self.network(table[part]).float().cpu() for part in index.split(1024)]
+            parts = [self.network(table[part]).float().cpu() for part in torch.split(index, 1024)]
         scaled = torch.cat(parts).numpy().astype(np.float64)
         return np.minimum(scaled * LOG_LIFE_SCALE + LOG_LIFE_CENTRE, MAX_LOG_LIFE)
 
