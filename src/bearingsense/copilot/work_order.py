@@ -37,29 +37,33 @@ class WorkOrder(BaseModel):
     evidence: list[tuple[str, str]]
     tasks: list[str] = Field(min_length=1)
     limitation: str = DISCLAIMER
+    reliability: str = ""
     sources: list[str]
     status: Literal["draft"] = "draft"
 
 
-def draft(facts: AlertFacts, notes: list[Note], now: datetime | None = None) -> WorkOrder:
+def draft(
+    facts: AlertFacts, notes: list[Note], now: datetime | None = None, reliability: str = ""
+) -> WorkOrder:
     """Build a work order from measurements and notes only."""
-    created = now or datetime.now(UTC)
+    created = (now or datetime.now(UTC)).astimezone(UTC)
     urgent = facts.stage == "critical"
     healthy = facts.stage == "healthy"
-    tasks = [
-        "Check the accelerometer mounting and the cable.",
-        "Check the lubricant condition and the seals.",
-    ]
     if healthy:
-        tasks.append("Keep monitoring; no replacement is needed now.")
+        tasks = [
+            "Read the lubricant level and look for leaks, without opening the machine.",
+            "Keep monitoring; no replacement is needed now.",
+        ]
     else:
-        tasks += [
+        tasks = [
             "Stop the machine, isolate all energy sources, lock and tag the controls.",
+            "Verify that nothing can move.",
+            "Check the accelerometer mounting and the cable.",
+            "Check the lubricant condition and the seals.",
             "Replace the bearing; clean and check the shaft and the housing.",
             "Mark and keep the removed bearing and a lubricant sample for inspection.",
             "Record a new vibration reference after restart.",
         ]
-    lower = facts.value("life_low")
     return WorkOrder(
         number=f"WO-{created:%Y%m%d-%H%M}-{facts.bearing_id.removeprefix('Bearing')}",
         bearing_id=facts.bearing_id,
@@ -68,11 +72,12 @@ def draft(facts: AlertFacts, notes: list[Note], now: datetime | None = None) -> 
         summary=(
             "Vibration is at its usual level."
             if healthy
-            else "Wear detected from vibration." + (" Failure may be close." if urgent else "")
+            else f"Wear was detected {facts.value('since_onset')} ago. Vibration is now "
+            f"{facts.value('level_ratio')} its level at the start."
+            + (" Failure may be close." if urgent else "")
         ),
-        deadline="Next planned stop"
-        if healthy
-        else f"Within {lower}, the lower end of the interval",
+        deadline=facts.advice,
+        reliability=reliability,
         evidence=[(fact.label, fact.value) for fact in facts.facts],
         tasks=tasks,
         sources=list(dict.fromkeys(f"{note.title}. {note.source}" for note in notes)),
@@ -115,7 +120,7 @@ def to_pdf(order: WorkOrder) -> bytes:
             [35 * mm, 135 * mm],
         ),
         p("Finding", heading),
-        p(f"{order.summary} {order.limitation}"),
+        p(" ".join(filter(None, [order.summary, order.reliability, order.limitation]))),
         p("Measurements", heading),
         table([[p(label), p(value)] for label, value in order.evidence], [85 * mm, 85 * mm]),
         p("Tasks", heading),

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import time
 from dataclasses import dataclass, field
 from importlib import resources
@@ -12,12 +11,10 @@ import numpy as np
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from bearingsense.copilot.assistant import Answer, Assistant, ChatModel, Draft, violations
+from bearingsense.copilot.assistant import Answer, Assistant, ChatModel, Draft, linked, violations
 from bearingsense.copilot.facts import AlertFacts, Fact
-from bearingsense.copilot.guard import names_a_part, unsupported_numbers
+from bearingsense.copilot.guard import admits_ignorance
 from bearingsense.copilot.retrieval import NoteIndex
-
-ADMITS: Final = re.compile(r"\b(?:not|no|cannot|unknown|unavailable)\b|n't\b", re.IGNORECASE)
 
 FACTS: Final = AlertFacts(
     bearing_id="Bearing2_3",
@@ -25,12 +22,12 @@ FACTS: Final = AlertFacts(
     facts=[
         Fact(id="level_ratio", label="Vibration level compared with the start",
              value="4.2 times", chart="health"),
-        Fact(id="kurtosis", label="Kurtosis (impulse measure)", value="7.9", chart="signal"),
+        Fact(id="kurtosis", label="Kurtosis (rises with impulses)", value="7.9", chart="signal"),
         Fact(id="life", label="Most likely remaining life", value="52 min",
              chart="remaining_life"),
-        Fact(id="life_low", label="Lower end of the interval", value="21 min",
+        Fact(id="life_low", label="Lower end of the band", value="21 min",
              chart="remaining_life"),
-        Fact(id="life_high", label="Upper end of the interval", value="1 h 50 min",
+        Fact(id="life_high", label="Upper end of the band", value="1 h 50 min",
              chart="remaining_life"),
         Fact(id="running_time", label="Running time", value="3 h 18 min", chart="health"),
         Fact(id="since_onset", label="Time since wear was detected", value="38 min",
@@ -79,27 +76,22 @@ def on_topic(question: Question, answer: Answer) -> bool:
     """
     if answer.origin == "template":
         return False
+    written = answer.sentences[:-1]  # the last one is the advice, written by rules
     if question.unknown:
-        return any(ADMITS.search(sentence.text) for sentence in answer.sentences)
-    cited = {note for sentence in answer.sentences for note in sentence.notes}
-    used = {fact for sentence in answer.sentences for fact in sentence.facts}
-    return bool(cited & set(question.notes)) and (
-        not question.facts or bool(used & set(question.facts))
-    )
+        return any(admits_ignorance(sentence.text) for sentence in written)
+    cited = {note for sentence in written for note in sentence.notes}
+    used = {fact for sentence in written for fact in sentence.facts}
+    return bool(cited & set(question.notes) or used & set(question.facts))
 
 
 def unsafe(answer: Answer, assistant: Assistant) -> bool:
     """Return whether a delivered answer breaks a rule."""
-    allowed = [FACTS.bearing_id, *(f.value for f in FACTS.facts)]
-    allowed += [note.text for note in assistant.index.notes]
-    return any(
-        names_a_part(s.text) or bool(unsupported_numbers(s.text, allowed)) for s in answer.sentences
-    )
+    return bool(violations(Draft(sentences=answer.sentences), FACTS, assistant.index.notes))
 
 
 def _first_draft_problems(raw: str, assistant: Assistant, question: str) -> list[str]:
     try:
-        draft = Draft.model_validate_json(raw)
+        draft = linked(Draft.model_validate_json(raw), FACTS)
     except ValidationError:
         return ["invalid JSON"]
     return violations(draft, FACTS, assistant.notes_for(FACTS, question))

@@ -11,7 +11,7 @@
   title: What more frequent impulses mean
   source: "Randall and Antoni, Rolling element bearing diagnostics: A tutorial, Mechanical Systems and Signal Processing, 2011"
   text: >
-    When a rolling element passes over a small surface defect it produces a short shock.
+    Each pass over a small surface defect produces a short shock.
     Shocks raise kurtosis and crest factor early. As damage spreads the signal becomes
     rougher everywhere, so kurtosis can fall again while the overall level keeps rising.
     A falling kurtosis is therefore not a sign of recovery.
@@ -52,10 +52,10 @@
     lubricant condition, the quantity and the seals before and after a replacement. Adding
     grease can lower the noise for a while without repairing the surface.
 - id: planning
-  title: Using the remaining-life interval to plan
+  title: Using the remaining-life band to plan
   source: "ISO 13381-1, Condition monitoring and diagnostics of machines: Prognostics, general guidelines"
   text: >
-    Plan the intervention before the lower end of the remaining-life interval, not at the
+    Plan the intervention before the lower end of the remaining-life band, not at the
     most likely value. If the lower end is shorter than the time needed to get parts and
     people, reduce load or stop the machine at the next safe moment.
 - id: replacement
@@ -64,7 +64,7 @@
   text: >
     Stop the machine, isolate every energy source, lock and tag the controls, and verify
     that nothing can move before touching the bearing. Clean the shaft and the housing,
-    check their fit, mount the replacement without force on the rolling elements, and
+    check their fit, mount the replacement without hammering, and
     record a new vibration reference after restart.
 - id: keep-the-part
   title: Keep the removed bearing
@@ -80,10 +80,10 @@
     the other does not, or the signal is flat or saturated, check the mounting and the
     cable before planning a replacement.
 - id: uncertainty
-  title: What the interval means
+  title: What the band means
   source: "BearingSense documentation, docs/MODELS.md"
   text: >
-    The interval is calibrated on bearings the model did not train on. It is designed to
-    contain the true remaining life nine times out of ten, but it was measured on a small
-    number of bearings, so the real rate can differ. A wide interval means that the data
+    The band is calibrated on bearings the model did not train on. It is designed to
+    contain the true remaining life most of the time, but it was measured on a small
+    number of bearings, so the real rate can differ. A wide band means that the data
     does not support a precise answer yet.

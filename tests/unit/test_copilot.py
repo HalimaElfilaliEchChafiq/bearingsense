@@ -58,12 +58,15 @@ def test_good_draft_is_kept_with_its_citation(index):
     [
         reply("About 53 min are left."),
         reply("The level doubled."),
+        reply("The bearing has 52 h left."),
+        reply("One hour is left."),
+        reply("It fails within hours."),
         reply("Fifty minutes are left."),
         reply("The outer ring is damaged."),
         reply("This is probably a cage defect."),
         reply("Plan now.", used=("invented",)),
         reply("Plan now.", notes=("invented",)),
-        reply("Plan now.", notes=()),
+        reply("Plan now.", used=(), notes=()),
         "not json",
         '{"sentences": []}',
         httpx.ConnectError("down"),
@@ -78,17 +81,29 @@ def test_bad_drafts_never_reach_the_user(index, bad):
     assert answer.citations
 
 
+def test_a_stated_value_is_linked_to_its_fact_and_the_rules_add_the_advice(index):
+    answer = Assistant(index, Scripted(reply("About 52 min are left.", used=()))).answer(facts())
+    assert answer.sentences[0].facts == ["life"]
+    assert answer.sentences[-1].text == facts().advice
+    assert "planning" in [citation.id for citation in answer.citations]
+
+
+def test_notes_never_teach_a_part_name(index):
+    assert not [note.id for note in index.notes if names_a_part(note.text)]
+
+
 def test_refused_draft_gets_one_corrected_attempt(index):
     model = Scripted(reply("About 99 min are left."), reply("About 52 min are left."))
     assert Assistant(index, model).answer(facts()).origin == "model"
-    assert "number 99" in model.prompts[1]
+    assert "99 min is not the value of a cited fact" in model.prompts[1]
 
 
 @pytest.mark.parametrize("stage", ["healthy", "degrading", "critical"])
 def test_template_uses_only_measured_values(index, stage):
     answer = Assistant(index).answer(facts(stage))
     text = " ".join(s.text for s in answer.sentences)
-    assert unsupported_numbers(text, VALUES.values()) == []
+    for sentence in answer.sentences:
+        assert unsupported_numbers(sentence.text, [VALUES[i] for i in sentence.facts]) == []
     assert not names_a_part(text)
     assert answer.origin == "template"
 
@@ -113,8 +128,39 @@ def test_ordinary_words_are_not_parts(text):
 
 def test_numbers_must_match_exactly():
     assert unsupported_numbers("52 min and 1 h 50 min", VALUES.values()) == []
-    assert unsupported_numbers("4 times", VALUES.values()) == ["4"]
-    assert unsupported_numbers("twice as high", VALUES.values()) == ["twice"]
+    assert unsupported_numbers("52 minutes, 1 hour and 50 minutes", VALUES.values()) == []
+    assert unsupported_numbers("Bearing1_3 is at 4.2x, only one axis rose", VALUES.values()) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("4 times", ["4 times"]), ("twice as high", ["twice"]), ("52 h left", ["52 h"]),
+        ("52 left", ["52"]), ("between 1 and 3 days", ["1", "3 day"]), ("1 min", ["1 min"]),
+        ("ten hours", ["10 h"]), ("One hour is left", ["1 h"]), ("a few hours", ["a few hours"]),
+        ("50 min", ["50 min"]), ("52 %", ["52 %"]), ("within days", ["within days"]),
+    ],
+)  # fmt: skip
+def test_a_number_needs_its_unit(text, found):
+    assert unsupported_numbers(text, VALUES.values()) == found
+
+
+@pytest.mark.parametrize("body", [{"choices": []}, {}, {"choices": None}, []])
+def test_malformed_replies_fall_back_to_rules(index, body):
+    client = OpenAICompatible("http://llm/v1", "m")
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=body))
+    client.client = httpx.Client(base_url="http://llm/v1", transport=transport)
+    assert Assistant(index, client).answer(facts()).origin == "template"
+
+
+def test_search_survives_a_stopped_embedding_server():
+    def embed(texts):
+        if len(texts) == 1:
+            raise httpx.ConnectError("down")
+        return [[1.0, 0.0] for _ in texts]
+
+    found = NoteIndex(load_notes(), embed).search("Could the sensor cable be loose?")
+    assert "sensor-check" in [note.id for note in found]
 
 
 @pytest.mark.parametrize(
@@ -125,7 +171,7 @@ def test_numbers_must_match_exactly():
         ("Should I add grease or check the lubricant?", "lubrication"),
         ("Why did the kurtosis fall?", "impulses"),
         ("How do I lock the machine and mount the replacement?", "replacement"),
-        ("What does the interval mean?", "uncertainty"),
+        ("What does the band mean?", "uncertainty"),
         ("Is a stable temperature a good sign?", "temperature"),
     ],
 )
@@ -189,8 +235,18 @@ def test_work_order_and_pdf(index, stage, priority):
     assert to_pdf(order).startswith(b"%PDF")
 
 
+def test_the_machine_is_locked_before_anyone_works_on_it(index):
+    order = draft(facts("critical"), index.search("replacement"))
+    assert "lock" in order.tasks[0]
+    assert "nothing can move" in order.tasks[1]
+    assert order.deadline.startswith("Stop the machine")
+    assert "21 min" in order.deadline
+    assert "Order the part" in facts("degrading").advice
+    assert "No replacement" in facts("healthy").advice
+
+
 def test_a_draft_can_only_point_at_what_exists(index):
-    found = index.search("interval")
+    found = index.search("band")
     properties = draft_schema(facts(), found)["properties"]["sentences"]["items"]["properties"]
     assert properties["facts"]["items"]["enum"] == list(VALUES)
     assert properties["notes"]["items"]["enum"] == [note.id for note in found]

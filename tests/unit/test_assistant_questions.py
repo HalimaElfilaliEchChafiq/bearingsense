@@ -62,7 +62,7 @@ def test_answers_need_the_expected_evidence(index):
     unknown = next(q for q in QUESTIONS if q.unknown)
     good = Assistant(index, Model("Plan within 21 min.", ["life_low"])).answer(FACTS, plan.ask)
     assert on_topic(plan, good)
-    vague = Assistant(index, Model("Plan the stop.")).answer(FACTS, plan.ask)
+    vague = Assistant(index, Model("Plan the stop.", notes=["temperature"])).answer(FACTS, plan.ask)
     assert not on_topic(plan, vague)
     assert not on_topic(unknown, vague)
     honest = Assistant(index, Model("The data does not show it.")).answer(FACTS, unknown.ask)

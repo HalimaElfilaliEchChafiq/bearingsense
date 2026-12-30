@@ -31,6 +31,16 @@ class AlertFacts(BaseModel):
     stage: Stage
     facts: list[Fact]
 
+    @property
+    def advice(self) -> str:
+        """What to do next, decided by rules and never by a language model."""
+        low = f"The lower end of the band is {self.value('life_low')}."
+        if self.stage == "healthy":
+            return "Keep monitoring. No replacement is needed now."
+        if self.stage == "critical":
+            return f"Stop the machine at the next safe moment and replace the bearing. {low}"
+        return f"Order the part and book the replacement now. {low}"
+
     def by_id(self) -> dict[str, Fact]:
         """Index the facts."""
         return {fact.id: fact for fact in self.facts}

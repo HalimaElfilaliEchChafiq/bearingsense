@@ -10,8 +10,12 @@ from dataclasses import dataclass
 from importlib import resources
 from typing import Final
 
+import httpx
 import numpy as np
+import structlog
 import yaml
+
+log = structlog.get_logger(__name__)
 
 Embedder = Callable[[Sequence[str]], list[list[float]]]
 
@@ -92,7 +96,11 @@ class NoteIndex:
         """Return the best notes for a question."""
         rankings = [self._lexical(query)]
         if self.embedder and self._vectors is not None:
-            rankings.append((self._vectors @ self._unit(self.embedder([query]))[0]).tolist())
+            try:
+                vector = self._unit(self.embedder([query]))[0]
+                rankings.append((self._vectors @ vector).tolist())
+            except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
+                log.warning("embeddings_unavailable", error=type(error).__name__)
         fused = np.zeros(len(self.notes))
         for scores in rankings:
             for rank, position in enumerate(np.argsort(-np.asarray(scores), kind="stable")):
