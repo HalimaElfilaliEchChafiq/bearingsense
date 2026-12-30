@@ -42,11 +42,11 @@ Twenty users at once for 30 seconds, against the Docker image, with [k6](https:/
 
 | Request | Median | 95th percentile | 99th percentile |
 |---|---|---|---|
-| `GET /api/fleet` | 10.5 ms | 49.5 ms | 63.1 ms |
-| `GET /api/bearings/{id}` | 7.9 ms | 36.7 ms | 52.6 ms |
-| `POST /api/bearings/{id}/explain`, written by rules | 3.7 ms | 20.2 ms | 66.2 ms |
+| `GET /api/fleet` | 12.1 ms | 59.7 ms | 75.0 ms |
+| `GET /api/bearings/{id}` | 9.1 ms | 38.8 ms | 51.3 ms |
+| `POST /api/bearings/{id}/explain`, written by rules | 5.3 ms | 25.6 ms | 46.1 ms |
 
-The service answered 111 requests per second, and none of the 3,399 requests failed. Each user waits half a second between rounds, so this is not the maximum rate.
+The service answered 110 requests per second, and none of the 3,354 requests failed. Each user waits half a second between rounds, so this is not the maximum rate.
 
 Command: `k6 run tests/perf/load.js`
 
@@ -56,9 +56,9 @@ Lighthouse on the Docker image, median of three runs:
 
 | Page | Performance, desktop | Performance, phone | Accessibility | Best practices | Layout shift, worst |
 |---|---|---|---|---|---|
-| Fleet | 100 | 93 | 100 | 100 | 0.003 |
-| Bearing | 97 | 59 | 100 | 100 | 0.042 |
-| Model lab | 99 | 73 | 100 | 100 | 0.000 |
+| Fleet | 100 | 93 | 100 | 100 | 0.000 |
+| Bearing | 97 | 56 | 100 | 100 | 0.006 |
+| Model lab | 100 | 92 | 100 | 100 | 0.000 |
 
 The phone test slows the processor down four times and limits the network. The bearing page is the heaviest one, because it draws a live replay while it loads. The console is designed for a desktop screen and stays usable on a phone.
 
