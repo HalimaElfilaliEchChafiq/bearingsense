@@ -17,8 +17,9 @@ FROM base AS packages
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /build
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
+COPY README.md ./
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
@@ -33,6 +34,8 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-editable --e
 
 # Everything the images share, without any build tool.
 FROM base AS common
+# Debian removes replaced versions, so a pinned one would stop building.
+# hadolint ignore=DL3008
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends libgomp1 \
   && rm -rf /var/lib/apt/lists/* \
@@ -44,12 +47,12 @@ COPY configs ./configs
 
 FROM common AS training
 COPY --from=training-packages /opt/venv /opt/venv
-USER bearing
+USER 10001
 CMD ["bearingsense", "--help"]
 
 FROM common AS training-gpu
 COPY --from=gpu-packages /opt/venv /opt/venv
-USER bearing
+USER 10001
 CMD ["bearingsense", "--help"]
 
 FROM common AS test
@@ -58,14 +61,14 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 COPY tests ./tests
 COPY web/openapi.json ./web/openapi.json
-USER bearing
+USER 10001
 CMD ["pytest", "-p", "no:cacheprovider"]
 
 FROM common AS app
 COPY --from=packages /opt/venv /opt/venv
 COPY published ./published
 COPY --from=console /web/dist ./web/dist
-USER bearing
+USER 10001
 EXPOSE 8380
 HEALTHCHECK --interval=5s --timeout=3s --start-period=30s --retries=12 \
   CMD ["python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8380/api/health', timeout=2)"]
