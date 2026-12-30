@@ -11,9 +11,9 @@ BearingSense is a local tool. It has no accounts and binds to `127.0.0.1` by def
 | Tampering: a changed or hostile archive | data download | pinned commit, SHA-256 of the content, no path outside the target folder | none known |
 | Repudiation: who ordered a repair | work orders | the draft and its PDF share one number, one time and the measurements | no user identity, because there are no accounts |
 | Information disclosure | API | same-origin by default, no personal data, no stack traces | everyone who reaches the port sees the results |
-| Denial of service: very large requests | `/api/predict` | 80 MB body limit checked while reading, limits on windows and on question length, errors never repeat the input | no rate limit: use a proxy |
+| Denial of service: very large requests | `/api/predict` | 80 MB body limit checked while reading, one prediction at a time with a 30 s wait, limits on windows and on question length, errors never repeat the input | no rate limit, and one slow sender can delay other predictions: use a proxy |
 | Elevation of privilege | container | no root user, no capabilities, read-only file system | none known |
-| Prompt injection in a question | assistant | the model has no tools; its draft is refused if a value differs from a cited measurement, unit included, or if it cites an unknown source or names a bearing part; rules write the answer instead | a refused draft costs a few seconds; wording without numbers is not verified |
+| Prompt injection in a question | assistant | the model has no tools; its draft is refused if a value or its unit was not measured, if the words around a duration point to another measurement, if it promises a running time, cites an unknown source or names a bearing part; rules write the answer instead | a refused draft costs a few seconds; other wording is not verified |
 
 ## Data sent elsewhere
 

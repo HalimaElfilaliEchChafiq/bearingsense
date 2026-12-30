@@ -340,7 +340,10 @@ export interface components {
          * @description Estimate at the last snapshot.
          */
         PredictResponse: {
-            /** Windows */
+            /**
+             * Windows
+             * @description Snapshots used, without unusable ones at the start
+             */
             windows: number;
             /**
              * Stage

@@ -199,6 +199,8 @@ def publish() -> None:
     """Copy the results that may be shared: predictions and spectra, never waveforms."""
     settings = get_settings()
     source, target = settings.artifacts_dir, settings.published_dir
+    if not all((source / name).exists() for name in ("assets", "model/model.json", "report.json")):
+        raise typer.BadParameter("No results of your own yet. Run `bearingsense evaluate` first.")
     replace_assets(target / "assets", map(publishable, load_assets(source / "assets").values()))
     shutil.rmtree(target / "model", ignore_errors=True)
     shutil.copytree(source / "model", target / "model")

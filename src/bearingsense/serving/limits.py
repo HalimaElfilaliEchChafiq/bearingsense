@@ -1,7 +1,8 @@
-"""Refuse oversized requests before they fill the memory."""
+"""Refuse requests that would fill the memory."""
 
 from __future__ import annotations
 
+import asyncio
 from http import HTTPStatus
 
 from starlette.exceptions import HTTPException
@@ -39,3 +40,35 @@ class BodyLimit:
             return message
 
         await self.app(scope, counted, send)
+
+
+class OneAtATime:
+    """Let one request through at a time on a path whose requests are large.
+
+    Others wait before their body is read. After the wait they are asked to come back.
+    """
+
+    def __init__(self, app: ASGIApp, path: str, wait_s: float) -> None:
+        """Wrap an application."""
+        self.app, self.path, self.wait_s = app, path, wait_s
+        self.turn = asyncio.Lock()
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Take a turn, or answer that the service is busy."""
+        if scope["type"] != "http" or scope["path"] != self.path:
+            await self.app(scope, receive, send)
+            return
+        try:
+            await asyncio.wait_for(self.turn.acquire(), self.wait_s)
+        except TimeoutError:
+            answer = JSONResponse(
+                {"detail": "Another prediction is running. Try again in a moment."},
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                {"Retry-After": "5"},
+            )
+            await answer(scope, receive, send)
+            return
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.turn.release()

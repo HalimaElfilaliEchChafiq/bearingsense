@@ -18,13 +18,17 @@ from bearingsense.copilot.guard import (
     names_a_part,
     promises,
     quantities,
+    swapped_values,
     unsupported_numbers,
 )
 from bearingsense.copilot.retrieval import Note, NoteIndex
 
 log = structlog.get_logger(__name__)
 
-BY_TIMES: Final = re.compile(r"\bby (\d+(?:\.\d+)? times)\b")
+BY_TIMES: Final = re.compile(
+    r"\b(risen|rose|rises|increased|increases|grown|grew|gone up|went up)"
+    r" by (\d+(?:\.\d+)? times)\b"
+)
 MAX_SENTENCES: Final = 4
 MAX_QUESTION: Final = 500
 DEFAULT_QUESTION: Final = "Explain this alert and what to do next."
@@ -161,7 +165,7 @@ def linked(draft: Draft, facts: AlertFacts) -> Draft:
         sentences=[
             sentence.model_copy(
                 update={
-                    "text": BY_TIMES.sub(r"to \1", sentence.text),
+                    "text": BY_TIMES.sub(r"\1 to \2", sentence.text),
                     "facts": list(
                         dict.fromkeys(
                             [
@@ -195,6 +199,12 @@ def violations(draft: Draft, facts: AlertFacts, notes: Sequence[Note]) -> list[s
         problems += [
             f"{n} is not the value of a cited fact"
             for n in unsupported_numbers(sentence.text, cited)
+        ]
+        problems += [
+            f"{n} is the value of another fact than the words say"
+            for n in swapped_values(
+                sentence.text, {name: fact.value for name, fact in known_facts.items()}
+            )
         ]
         if names_a_part(sentence.text):
             problems.append("names a bearing part")

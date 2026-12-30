@@ -1,12 +1,16 @@
+import asyncio
 import base64
 import importlib
 import json
 from pathlib import Path
 
+import httpx
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from starlette.responses import Response
 from starlette.websockets import WebSocketDisconnect
+from typer.testing import CliRunner
 
 from bearingsense import cli
 from bearingsense.config import Settings
@@ -14,6 +18,7 @@ from bearingsense.data.synthetic import SyntheticSpec, generate
 from bearingsense.experiments import benchmark
 from bearingsense.models.artifacts import ArtifactError
 from bearingsense.serving.app import State, create_app, load_state
+from bearingsense.serving.limits import OneAtATime
 from bearingsense.serving.predictor import Predictor
 from bearingsense.serving.store import load_assets, publishable, replace_assets, save_asset
 
@@ -135,6 +140,42 @@ def test_a_new_fleet_replaces_the_former_one(state, tmp_path):
     replace_assets(tmp_path / "assets", [asset])
     assert set(load_assets(tmp_path / "assets")) == {"Bearing1_3"}
     assert [p.name for p in tmp_path.iterdir()] == ["assets"]
+    with pytest.raises(ValueError, match="No bearing"):
+        replace_assets(tmp_path / "assets", [])
+    assert set(load_assets(tmp_path / "assets")) == {"Bearing1_3"}
+
+
+def test_publishing_without_results_changes_nothing(tmp_path, monkeypatch):
+    kept = tmp_path / "published" / "assets" / "kept.json"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("{}")
+    settings = Settings(artifacts_dir=tmp_path / "none", published_dir=tmp_path / "published")
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    result = CliRunner().invoke(cli.app, ["publish"])
+    assert result.exit_code != 0
+    assert kept.exists()
+
+
+def test_large_predictions_take_turns():
+    running, most = 0, 0
+
+    async def slow(scope, receive, send):
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.05)
+        running -= 1
+        await Response("done")(scope, receive, send)
+
+    async def ask(app, count):
+        transport = httpx.ASGITransport(app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as http:
+            replies = await asyncio.gather(*(http.post("/large") for _ in range(count)))
+        return sorted(reply.status_code for reply in replies)
+
+    assert asyncio.run(ask(OneAtATime(slow, "/large", wait_s=5), 3)) == [200, 200, 200]
+    assert most == 1
+    assert asyncio.run(ask(OneAtATime(slow, "/large", wait_s=0.01), 2)) == [200, 503]
 
 
 def test_explanation_without_a_language_model(client):
@@ -170,7 +211,10 @@ def test_the_order_says_how_reliable_the_band_was(state, monkeypatch):
 def test_the_printed_order_keeps_the_number_of_the_draft(client):
     order = client.post("/api/bearings/Bearing1_3/work-order", json={"window": 150}).json()
     created = "2026-01-02T03:04:05Z"
-    for moment, number in ((order["created_at"], order["number"]), (created, "20260102-0304")):
+    for moment, number in (
+        (order["created_at"], order["number"]),
+        (created, "20260102-030405-1_3-150"),
+    ):
         pdf = client.get(
             "/api/bearings/Bearing1_3/work-order.pdf", params={"window": 150, "created_at": moment}
         )

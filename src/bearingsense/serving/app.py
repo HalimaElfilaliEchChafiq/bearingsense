@@ -35,7 +35,7 @@ from bearingsense.data.catalog import CONDITIONS, WINDOW_SAMPLES
 from bearingsense.data.quality import check_and_repair
 from bearingsense.data.recording import Recording, RecordingError
 from bearingsense.labels.targets import Stage
-from bearingsense.serving.limits import BodyLimit
+from bearingsense.serving.limits import BodyLimit, OneAtATime
 from bearingsense.serving.predictor import Predictor
 from bearingsense.serving.replay import MAX_SPEED, stream
 from bearingsense.serving.store import Asset, load_assets
@@ -45,6 +45,7 @@ log = structlog.get_logger(__name__)
 
 MAX_WINDOWS: Final = 2880  # eight hours
 MAX_BODY_BYTES: Final = 80 * 1024 * 1024
+PREDICT_WAIT_S: Final = 30.0
 SPARK_POINTS: Final = 60
 REQUESTS = Counter("bearingsense_requests_total", "Requests", ["path", "status"])
 LATENCY = Histogram("bearingsense_request_seconds", "Request latency", ["path"])
@@ -107,7 +108,7 @@ class PredictRequest(BaseModel):
 class PredictResponse(BaseModel):
     """Estimate at the last snapshot."""
 
-    windows: int
+    windows: int = Field(description="Snapshots used, without unusable ones at the start")
     stage: Stage
     life_s: float
     low_s: float
@@ -258,6 +259,8 @@ def create_app(settings: Settings | None = None, state: State | None = None) -> 
         allow_headers=["content-type"],
     )
 
+    # The largest prediction needs about 600 MB, so only one runs at a time.
+    app.add_middleware(OneAtATime, path="/api/predict", wait_s=PREDICT_WAIT_S)
     app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
 
     @app.exception_handler(RequestValidationError)
@@ -301,7 +304,7 @@ def create_app(settings: Settings | None = None, state: State | None = None) -> 
         asset, at = moment(bearing_id, window)
         facts = facts_at(asset.timeline, at)
         notes = holder.assistant.notes_for(facts, "replacement steps and lubrication")
-        return draft(facts, notes, created, reliability_of(holder.report))
+        return draft(facts, notes, at, created, reliability_of(holder.report))
 
     @app.get("/api/health")
     def health() -> Health:
@@ -358,7 +361,7 @@ def create_app(settings: Settings | None = None, state: State | None = None) -> 
             raise HTTPException(422, str(error)) from error
         line = holder.predictor.timeline(recording, last_only=True)
         return PredictResponse(
-            windows=len(horizontal),
+            windows=recording.n_windows,
             stage=line.stage[-1],
             life_s=line.life_s[-1],
             low_s=line.low_s[-1],

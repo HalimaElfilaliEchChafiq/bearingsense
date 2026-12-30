@@ -24,7 +24,7 @@ services:
     depends_on:
       ollama-models: { condition: service_completed_successfully, required: false }
     restart: unless-stopped
-    mem_limit: 1g
+    mem_limit: 1536m
 
   # docker compose run --rm data: downloads, verifies and converts the recordings.
   data:

@@ -45,9 +45,16 @@ class WorkOrder(BaseModel):
 
 
 def draft(
-    facts: AlertFacts, notes: list[Note], now: datetime | None = None, reliability: str = ""
+    facts: AlertFacts,
+    notes: list[Note],
+    window: int,
+    now: datetime | None = None,
+    reliability: str = "",
 ) -> WorkOrder:
-    """Build a work order from measurements and notes only."""
+    """Build a work order from measurements and notes only.
+
+    The number holds the moment in the recording, so two moments never share an order.
+    """
     created = (now or datetime.now(UTC)).astimezone(UTC)
     urgent = facts.stage == "critical"
     healthy = facts.stage == "healthy"
@@ -68,7 +75,7 @@ def draft(
             "Record a new vibration reference after restart.",
         ]
     return WorkOrder(
-        number=f"WO-{created:%Y%m%d-%H%M}-{facts.bearing_id.removeprefix('Bearing')}",
+        number=(f"WO-{created:%Y%m%d-%H%M%S}-{facts.bearing_id.removeprefix('Bearing')}-{window}"),
         bearing_id=facts.bearing_id,
         created_at=created,
         priority=PRIORITY[facts.stage],
@@ -92,10 +99,10 @@ def draft(
 def to_pdf(order: WorkOrder) -> bytes:
     """Render the work order on one A4 page."""
     base = getSampleStyleSheet()["Normal"]
-    text = ParagraphStyle("text", base, fontSize=10, leading=14, textColor=INK)
-    small = ParagraphStyle("small", text, fontSize=8, leading=11)
+    text = ParagraphStyle("text", base, fontSize=9.5, leading=12, textColor=INK)
+    small = ParagraphStyle("small", text, fontSize=8, leading=10)
     heading = ParagraphStyle(
-        "heading", text, fontName="Helvetica-Bold", spaceBefore=12, spaceAfter=4
+        "heading", text, fontName="Helvetica-Bold", spaceBefore=8, spaceAfter=2
     )
     title = ParagraphStyle("title", text, fontName="Helvetica-Bold", fontSize=18, leading=24)
 
@@ -107,6 +114,8 @@ def to_pdf(order: WorkOrder) -> bytes:
             ("LINEBELOW", (0, 0), (-1, -1), 0.5, RULE),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("LEFTPADDING", (0, 0), (0, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ]
         return Table(rows, colWidths=widths, style=TableStyle(style), hAlign="LEFT")
 
@@ -114,7 +123,7 @@ def to_pdf(order: WorkOrder) -> bytes:
     story: list[Flowable] = [
         p("Maintenance work order", title),
         p(f"{order.number}  |  Draft, to be approved by a technician", small),
-        Spacer(1, 6 * mm),
+        Spacer(1, 4 * mm),
         table(
             [
                 [p("Asset"), p(order.bearing_id.replace("Bearing", "Bearing ").replace("_", "-"))],
@@ -132,12 +141,12 @@ def to_pdf(order: WorkOrder) -> bytes:
         table(boxes, [12 * mm, 153 * mm]),
         p("Sources", heading),
         *[p(source, small) for source in order.sources],
-        Spacer(1, 10 * mm),
+        Spacer(1, 7 * mm),
         table([[p("Technician"), p("Date"), p("Signature")]], [60 * mm, 45 * mm, 60 * mm]),
     ]
     buffer = BytesIO()
     SimpleDocTemplate(
         buffer, pagesize=A4, title=order.number, author="BearingSense",
-        leftMargin=20 * mm, rightMargin=20 * mm, topMargin=18 * mm, bottomMargin=16 * mm,
+        leftMargin=20 * mm, rightMargin=20 * mm, topMargin=15 * mm, bottomMargin=13 * mm,
     ).build(story)  # fmt: skip
     return buffer.getvalue()

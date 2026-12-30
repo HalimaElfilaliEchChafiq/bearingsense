@@ -75,11 +75,16 @@ def save_asset(folder: Path, asset: Asset) -> None:
 
 
 def replace_assets(folder: Path, assets: Iterable[Asset]) -> None:
-    """Write a whole fleet, so that bearings of an earlier run never stay next to it."""
+    """Write a whole fleet, so that bearings of an earlier run never stay next to it.
+
+    Nothing is removed when there is nothing to write.
+    """
     fresh = folder.with_name(folder.name + ".new")
     shutil.rmtree(fresh, ignore_errors=True)
     for asset in assets:
         save_asset(fresh, asset)
+    if not fresh.exists():
+        raise ValueError(f"No bearing to write, so {folder} stays as it is")
     if folder.exists():
         shutil.rmtree(folder)
     fresh.replace(folder)

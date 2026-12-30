@@ -677,7 +677,8 @@
         "properties": {
           "windows": {
             "type": "integer",
-            "title": "Windows"
+            "title": "Windows",
+            "description": "Snapshots used, without unusable ones at the start"
           },
           "stage": {
             "type": "string",

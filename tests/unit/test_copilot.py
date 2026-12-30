@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import UTC, datetime
 
 import httpx
@@ -6,7 +7,13 @@ import pytest
 
 from bearingsense.copilot.assistant import Assistant, OpenAICompatible, draft_schema
 from bearingsense.copilot.facts import AlertFacts, Fact
-from bearingsense.copilot.guard import DISCLAIMER, names_a_part, promises, unsupported_numbers
+from bearingsense.copilot.guard import (
+    DISCLAIMER,
+    names_a_part,
+    promises,
+    swapped_values,
+    unsupported_numbers,
+)
 from bearingsense.copilot.retrieval import NoteIndex, load_notes, tokenize
 from bearingsense.copilot.work_order import draft, to_pdf
 
@@ -227,16 +234,19 @@ def test_client_speaks_the_openai_protocol():
 )
 def test_work_order_and_pdf(index, stage, priority):
     now = datetime(2026, 1, 2, 3, 4, tzinfo=UTC)
-    order = draft(facts(stage), index.search("replacement"), now)
+    order = draft(facts(stage), index.search("replacement"), 1500, now, "Measured. " * 12)
     assert order.priority == priority
-    assert order.number == "WO-20260102-0304-1_3"
+    assert order.number == "WO-20260102-030400-1_3-1500"
+    assert draft(facts(stage), [], 1501, now).number != order.number
     assert order.status == "draft"
     assert not names_a_part(" ".join([order.summary, order.deadline, *order.tasks]))
-    assert to_pdf(order).startswith(b"%PDF")
+    pdf = to_pdf(order)
+    assert pdf.startswith(b"%PDF")
+    assert len(re.findall(rb"/Type /Page\b(?!s)", pdf)) == 1
 
 
 def test_the_machine_is_locked_before_anyone_works_on_it(index):
-    order = draft(facts("critical"), index.search("replacement"))
+    order = draft(facts("critical"), index.search("replacement"), 9)
     assert "lock" in order.tasks[0]
     assert "nothing can move" in order.tasks[1]
     assert order.deadline.startswith("Stop the machine")
@@ -262,9 +272,9 @@ def test_work_order_explains_an_alert_on_a_quiet_bearing(index):
             ]
         }
     )
-    assert "quieter" not in draft(loud, []).summary
-    assert draft(quiet, []).summary.endswith("A quieter bearing is not a repaired one.")
-    assert "52 min, between 21 min and 1 h 50 min" in draft(quiet, []).summary
+    assert "quieter" not in draft(loud, [], 9).summary
+    assert draft(quiet, [], 9).summary.endswith("A quieter bearing is not a repaired one.")
+    assert "52 min, between 21 min and 1 h 50 min" in draft(quiet, [], 9).summary
 
 
 def test_a_ratio_is_never_written_as_an_increase(index):
@@ -287,3 +297,59 @@ def test_a_ratio_is_never_written_as_an_increase(index):
 )
 def test_a_draft_never_promises(text, refused):
     assert promises(text) is refused
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No need to stop: it can safely run for 1 h 50 min.",
+        "No, you can keep running.",
+        "It is safe to run for 52 min.",
+        "You do not need to stop the machine.",
+    ],
+)
+def test_a_no_elsewhere_does_not_hide_a_promise(text):
+    assert promises(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The data does not show how long it can run.",
+        "It is not safe to keep running.",
+        "It is unknown whether the machine can continue.",
+    ],
+)
+def test_saying_that_something_is_unproven_is_allowed(text):
+    assert not promises(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        ("Wear was detected 52 min ago.", ["52 min"]),
+        ("The lower end of the band is 1 h 50 min.", ["1 h 50 min"]),
+        ("The upper end is 21 min.", ["21 min"]),
+        ("It has been running for 38 min.", ["38 min"]),
+        ("About 38 min are left.", ["38 min"]),
+        ("Between 21 min and 52 min are left.", ["52 min"]),
+        ("Wear was detected 38 min ago, and 52 min are left.", []),
+        ("The most likely remaining life is 52 min, between 21 min and 1 h 50 min.", []),
+        ("The upper end of the band is 1 h 50 min; the lower end is 21 min.", []),
+        ("Plan before the lower end of the band, which is 21 min.", []),
+    ],
+)
+def test_a_value_keeps_its_meaning(text, wrong):
+    values = {**VALUES, "since_onset": "38 min", "running_time": "6 h 12 min"}
+    assert swapped_values(text, values) == wrong
+
+
+@pytest.mark.parametrize("words", ["ninety minutes", "seventy hours", "fourteen days"])
+def test_numbers_in_words_are_checked(words):
+    assert unsupported_numbers(f"About {words} are left.", VALUES.values())
+
+
+def test_only_a_rise_by_a_ratio_is_corrected(index):
+    text = "The start level multiplied by 4.2 times."
+    answer = Assistant(index, Scripted(reply(text, used=["level_ratio"]))).answer(facts())
+    assert answer.sentences[0].text == text
