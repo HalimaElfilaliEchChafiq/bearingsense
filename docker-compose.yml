@@ -1,0 +1,125 @@
+name: bearingsense
+
+x-storage: &storage
+  volumes:
+    - data:/work/data
+    - artifacts:/work/artifacts
+
+services:
+  # The API and the console, with the published results until you compute your own.
+  app:
+    image: bearingsense-app
+    build: { context: ., target: app }
+    ports: ["127.0.0.1:${APP_PORT:-8380}:8380"]
+    environment:
+      BEARINGSENSE_LLM_BASE_URL: ${BEARINGSENSE_LLM_BASE_URL:-}
+      BEARINGSENSE_LLM_MODEL: ${BEARINGSENSE_LLM_MODEL:-}
+      BEARINGSENSE_LLM_API_KEY: ${BEARINGSENSE_LLM_API_KEY:-}
+      BEARINGSENSE_EMBEDDING_MODEL: ${BEARINGSENSE_EMBEDDING_MODEL:-}
+    volumes: ["artifacts:/work/artifacts:ro"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      ollama-models: { condition: service_completed_successfully, required: false }
+    restart: unless-stopped
+    mem_limit: 1g
+
+  # docker compose run --rm data: downloads, verifies and converts the recordings.
+  data:
+    <<: *storage
+    image: bearingsense-app
+    build: { context: ., target: app }
+    profiles: [data]
+    healthcheck: { disable: true }
+    command: ["sh", "-c", "bearingsense data prepare && bearingsense features build"]
+    mem_limit: 8g
+
+  # docker compose run --rm sample: a synthetic fleet, without any download.
+  sample:
+    <<: *storage
+    image: bearingsense-app
+    build: { context: ., target: app }
+    profiles: [data]
+    healthcheck: { disable: true }
+    command: ["bearingsense", "sample"]
+    mem_limit: 4g
+
+  # docker compose run --rm train: compares the models, trains and evaluates.
+  train:
+    <<: *storage
+    image: bearingsense-training
+    build: { context: ., target: training }
+    profiles: [train]
+    command: ["sh", "-c", "bearingsense select && bearingsense evaluate"]
+    shm_size: 1g
+    mem_limit: 12g
+
+  train-gpu:
+    <<: *storage
+    image: bearingsense-training-gpu
+    build: { context: ., target: training-gpu }
+    profiles: [gpu]
+    command: ["sh", "-c", "bearingsense select --jobs 1 && bearingsense evaluate"]
+    shm_size: 1g
+    mem_limit: 12g
+    deploy: &gpu
+      resources: { reservations: { devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }] } }
+
+  mlflow:
+    <<: *storage
+    image: bearingsense-training
+    build: { context: ., target: training }
+    profiles: [tracking]
+    ports: ["127.0.0.1:${MLFLOW_PORT:-5580}:5580"]
+    command: ["sh", "-c", "mkdir -p artifacts/tracking && mlflow server --host 0.0.0.0 --port 5580 --workers 1 --allowed-hosts 'localhost:*,127.0.0.1:*' --backend-store-uri sqlite:////work/artifacts/tracking/mlflow.db"]
+    mem_limit: 2g
+
+  # The language model of the assistant. It needs the values shown in .env.example.
+  ollama: &ollama
+    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
+    profiles: [assistant]
+    environment: { OLLAMA_CONTEXT_LENGTH: "4096", OLLAMA_NUM_PARALLEL: "1" }
+    volumes: ["ollama:/root/.ollama"]
+    healthcheck: { test: [CMD, ollama, list], interval: 5s, timeout: 5s, retries: 20 }
+    restart: unless-stopped
+    mem_limit: 8g
+
+  ollama-gpu:
+    <<: *ollama
+    profiles: [assistant-gpu]
+    networks: { default: { aliases: [ollama] } }
+    deploy: *gpu
+
+  ollama-models:
+    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
+    profiles: [assistant, assistant-gpu]
+    environment: { OLLAMA_HOST: "http://ollama:11434" }
+    entrypoint: ["sh", "-c", "ollama pull ${BEARINGSENSE_LLM_MODEL:-qwen3.5:4b} && ollama pull ${BEARINGSENSE_EMBEDDING_MODEL:-qwen3-embedding:0.6b}"]
+    depends_on:
+      ollama: { condition: service_healthy, required: false }
+      ollama-gpu: { condition: service_healthy, required: false }
+
+  test:
+    image: bearingsense-test
+    build: { context: ., target: test }
+    profiles: [test]
+    mem_limit: 8g
+
+  # Hot reload of the console on port 5473, in front of the running app.
+  web-dev:
+    image: node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+    profiles: [dev]
+    working_dir: /web
+    environment: { BEARINGSENSE_API: "http://app:8380", CI: "true" }
+    volumes: ["./web:/web", "web-modules:/web/node_modules"]
+    command: ["sh", "-c", "npm install --global pnpm@11.13.1 && pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"]
+    ports: ["127.0.0.1:${WEB_PORT:-5473}:5473"]
+    depends_on: { app: { condition: service_healthy } }
+
+volumes:
+  data:
+  artifacts:
+  ollama:
+  web-modules:

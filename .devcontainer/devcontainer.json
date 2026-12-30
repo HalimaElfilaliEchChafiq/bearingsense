@@ -1,0 +1,13 @@
+{
+  "name": "BearingSense",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-trixie",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" },
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "postCreateCommand": "pipx install uv==0.14.0 && npm install --global pnpm@11.13.1 && make setup",
+  "forwardPorts": [8380, 5473],
+  "customizations": {
+    "vscode": { "extensions": ["charliermarsh.ruff", "ms-python.mypy-type-checker", "dbaeumer.vscode-eslint"] }
+  }
+}

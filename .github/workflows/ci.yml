@@ -1,0 +1,86 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: astral-sh/setup-uv@v10.4.2
+        with: { version: 0.14.0, enable-cache: true }
+      - run: uv sync --frozen --extra cpu --extra train --group notebooks
+      - name: Repository rules (language, copy, files)
+        run: |
+          uv run --no-sync python scripts/check_no_emoji.py
+          uv run --no-sync python scripts/check_copy.py
+          uv run --no-sync python scripts/check_tracked.py
+      - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync mypy
+      - run: uv run --no-sync bandit -q -c pyproject.toml -r src
+      - run: uv run --no-sync pytest -n 4 --cov --cov-report term --cov-fail-under 85
+      - name: Notebooks run from a clean kernel
+        run: uv run --no-sync pytest --nbmake notebooks
+      - name: Known vulnerabilities
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file requirements.txt --quiet
+          uv run --no-sync pip-audit --requirement requirements.txt --disable-pip
+      - name: Secret scan of the whole history
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --no-banner
+      - name: Links in the documentation
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          args: --no-progress --exclude localhost --exclude 127.0.0.1 README.md CONTRIBUTING.md docs
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+        with: { package_json_file: web/package.json }
+      - uses: actions/setup-node@v7.2.0
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
+      - uses: astral-sh/setup-uv@v10.4.2
+        with: { version: 0.14.0, enable-cache: true }
+      - run: uv sync --frozen --no-dev
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm format && pnpm lint && pnpm test && pnpm build
+        working-directory: web
+      - run: pnpm audit --prod --audit-level high
+        working-directory: web
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: web
+      - name: Journeys, accessibility and component states
+        run: pnpm e2e && pnpm build-storybook && pnpm test:stories
+        working-directory: web
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: docker run --rm -i hadolint/hadolint:v2.19.0 < Dockerfile
+      - run: cp .env.example .env
+      - run: docker compose up --build --wait --wait-timeout 300
+      - name: The console, the fleet and the assistant answer
+        run: |
+          curl -fsS http://localhost:8380/ | grep -q "BearingSense"
+          curl -fsS http://localhost:8380/api/fleet | grep -q "Bearing2_3"
+          curl -fsS http://localhost:8380/api/bearings/Bearing2_3/explain \
+            -H 'content-type: application/json' -d '{"window": 500, "question": "What next?"}' \
+            | grep -q "cannot be identified"
+      - name: A synthetic fleet can be generated
+        run: docker compose run --rm sample
+      - name: Vulnerabilities in the image
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/aquasecurity/trivy:0.77.0 image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed bearingsense-app
+      - if: failure()
+        run: docker compose logs
