@@ -1,0 +1,89 @@
+# Curated notes written for BearingSense. Each note is an original summary; the source
+# names where the reader can check it.
+- id: healthy-period
+  title: Long healthy period, short wear period
+  source: "Nectoux et al., PRONOSTIA: An Experimental Platform for Bearings Accelerated Life Test, IEEE PHM 2012"
+  text: >
+    A rolling bearing can run for most of its life with almost no change in vibration.
+    Wear then shows as a rise above the bearing's own early level. Lives differ widely, even
+    between identical bearings under the same load and speed, so age alone is a poor guide.
+- id: impulses
+  title: What more frequent impulses mean
+  source: "Randall and Antoni, Rolling element bearing diagnostics: A tutorial, Mechanical Systems and Signal Processing, 2011"
+  text: >
+    When a rolling element passes over a small surface defect it produces a short shock.
+    Shocks raise kurtosis and crest factor early. As damage spreads the signal becomes
+    rougher everywhere, so kurtosis can fall again while the overall level keeps rising.
+    A falling kurtosis is therefore not a sign of recovery.
+- id: overall-level
+  title: What a rising vibration level means
+  source: "ISO 13373-1, Condition monitoring and diagnostics of machines: Vibration condition monitoring"
+  text: >
+    The root mean square level measures vibration energy. A steady rise compared with the
+    same machine at the same speed and load is a reason to inspect. Compare with the
+    machine's own reference, not with another machine.
+- id: envelope
+  title: Envelope analysis and its limits here
+  source: "IEEE PHM 2012 Prognostic Challenge document, FEMTO-ST Institute, section 3.2"
+  text: >
+    Envelope analysis looks for shocks that repeat at theoretical bearing frequencies.
+    In accelerated tests several defects can be present at the same time, and the test
+    authors report that frequency signatures do not identify them. Energy near a
+    theoretical frequency is a clue about repetition, not proof of a damaged part.
+- id: damaged-part
+  title: Why the damaged part is not named
+  source: "IEEE PHM 2012 Prognostic Challenge document, FEMTO-ST Institute, section 3.2"
+  text: >
+    The recordings come without a fault type, and several parts can wear together. The
+    damaged part cannot be identified from this data. Only a visual inspection after
+    removal can show which part is damaged.
+- id: temperature
+  title: Reading the temperature
+  source: "ISO 17359, Condition monitoring and diagnostics of machines: General guidelines"
+  text: >
+    Temperature reacts more slowly than vibration. A fast rise together with rising
+    vibration can point to friction or a lubrication problem and calls for a prompt check.
+    A stable temperature does not rule out wear.
+- id: lubrication
+  title: Check lubrication first
+  source: "ISO 15243, Rolling bearings: Damage and failures, terms, characteristics and causes"
+  text: >
+    Poor lubrication and contamination are common causes of early surface damage. Check the
+    lubricant condition, the quantity and the seals before and after a replacement. Adding
+    grease can lower the noise for a while without repairing the surface.
+- id: planning
+  title: Using the remaining-life interval to plan
+  source: "ISO 13381-1, Condition monitoring and diagnostics of machines: Prognostics, general guidelines"
+  text: >
+    Plan the intervention before the lower end of the remaining-life interval, not at the
+    most likely value. If the lower end is shorter than the time needed to get parts and
+    people, reduce load or stop the machine at the next safe moment.
+- id: replacement
+  title: Safe replacement steps
+  source: "ISO 14118, Safety of machinery: Prevention of unexpected start-up"
+  text: >
+    Stop the machine, isolate every energy source, lock and tag the controls, and verify
+    that nothing can move before touching the bearing. Clean the shaft and the housing,
+    check their fit, mount the replacement without force on the rolling elements, and
+    record a new vibration reference after restart.
+- id: keep-the-part
+  title: Keep the removed bearing
+  source: "ISO 15243, Rolling bearings: Damage and failures, terms, characteristics and causes"
+  text: >
+    Mark the position and orientation of the removed bearing, keep a lubricant sample and
+    take photographs before cleaning. This evidence is what allows the cause to be found.
+- id: sensor-check
+  title: Rule out the sensor
+  source: "ISO 13373-1, Condition monitoring and diagnostics of machines: Vibration condition monitoring"
+  text: >
+    A loose accelerometer or a damaged cable can imitate a fault. If one axis changes and
+    the other does not, or the signal is flat or saturated, check the mounting and the
+    cable before planning a replacement.
+- id: uncertainty
+  title: What the interval means
+  source: "BearingSense documentation, docs/MODELS.md"
+  text: >
+    The interval is calibrated on bearings the model did not train on. It is designed to
+    contain the true remaining life nine times out of ten, but it was measured on a small
+    number of bearings, so the real rate can differ. A wide interval means that the data
+    does not support a precise answer yet.

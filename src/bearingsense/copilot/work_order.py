@@ -1,0 +1,133 @@
+"""Draft work order and its printable PDF."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from io import BytesIO
+from typing import Literal
+from xml.sax.saxutils import escape
+
+from pydantic import BaseModel, Field
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import Flowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from bearingsense.copilot.facts import AlertFacts
+from bearingsense.copilot.guard import DISCLAIMER
+from bearingsense.copilot.retrieval import Note
+
+Priority = Literal["planned", "high", "urgent"]
+PRIORITY: dict[str, Priority] = {"healthy": "planned", "degrading": "high", "critical": "urgent"}
+
+INK = colors.HexColor("#1B2430")
+RULE = colors.HexColor("#C9D0D8")
+
+
+class WorkOrder(BaseModel):
+    """A draft for a technician, who decides."""
+
+    number: str
+    bearing_id: str
+    created_at: datetime
+    priority: Priority
+    summary: str
+    deadline: str
+    evidence: list[tuple[str, str]]
+    tasks: list[str] = Field(min_length=1)
+    limitation: str = DISCLAIMER
+    sources: list[str]
+    status: Literal["draft"] = "draft"
+
+
+def draft(facts: AlertFacts, notes: list[Note], now: datetime | None = None) -> WorkOrder:
+    """Build a work order from measurements and notes only."""
+    created = now or datetime.now(UTC)
+    urgent = facts.stage == "critical"
+    healthy = facts.stage == "healthy"
+    tasks = [
+        "Check the accelerometer mounting and the cable.",
+        "Check the lubricant condition and the seals.",
+    ]
+    if healthy:
+        tasks.append("Keep monitoring; no replacement is needed now.")
+    else:
+        tasks += [
+            "Stop the machine, isolate all energy sources, lock and tag the controls.",
+            "Replace the bearing; clean and check the shaft and the housing.",
+            "Mark and keep the removed bearing and a lubricant sample for inspection.",
+            "Record a new vibration reference after restart.",
+        ]
+    lower = facts.value("life_low")
+    return WorkOrder(
+        number=f"WO-{created:%Y%m%d-%H%M}-{facts.bearing_id.removeprefix('Bearing')}",
+        bearing_id=facts.bearing_id,
+        created_at=created,
+        priority=PRIORITY[facts.stage],
+        summary=(
+            "Vibration is at its usual level."
+            if healthy
+            else "Wear detected from vibration." + (" Failure may be close." if urgent else "")
+        ),
+        deadline="Next planned stop"
+        if healthy
+        else f"Within {lower}, the lower end of the interval",
+        evidence=[(fact.label, fact.value) for fact in facts.facts],
+        tasks=tasks,
+        sources=list(dict.fromkeys(f"{note.title}. {note.source}" for note in notes)),
+    )
+
+
+def to_pdf(order: WorkOrder) -> bytes:
+    """Render the work order on one A4 page."""
+    base = getSampleStyleSheet()["Normal"]
+    text = ParagraphStyle("text", base, fontSize=10, leading=14, textColor=INK)
+    small = ParagraphStyle("small", text, fontSize=8, leading=11)
+    heading = ParagraphStyle(
+        "heading", text, fontName="Helvetica-Bold", spaceBefore=12, spaceAfter=4
+    )
+    title = ParagraphStyle("title", text, fontName="Helvetica-Bold", fontSize=18, leading=24)
+
+    def p(value: str, style: ParagraphStyle = text) -> Paragraph:
+        return Paragraph(escape(value), style)
+
+    def table(rows: list[list[Flowable]], widths: list[float]) -> Table:
+        style = [
+            ("LINEBELOW", (0, 0), (-1, -1), 0.5, RULE),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (0, -1), 0),
+        ]
+        return Table(rows, colWidths=widths, style=TableStyle(style))
+
+    boxes: list[list[Flowable]] = [[p("[  ]"), p(task)] for task in order.tasks]
+    story: list[Flowable] = [
+        p("Maintenance work order", title),
+        p(f"{order.number}  |  Draft, to be approved by a technician", small),
+        Spacer(1, 6 * mm),
+        table(
+            [
+                [p("Asset"), p(order.bearing_id.replace("Bearing", "Bearing ").replace("_", "-"))],
+                [p("Priority"), p(order.priority.capitalize())],
+                [p("Do this"), p(order.deadline)],
+                [p("Created"), p(f"{order.created_at:%d %B %Y, %H:%M} UTC")],
+            ],
+            [35 * mm, 135 * mm],
+        ),
+        p("Finding", heading),
+        p(f"{order.summary} {order.limitation}"),
+        p("Measurements", heading),
+        table([[p(label), p(value)] for label, value in order.evidence], [85 * mm, 85 * mm]),
+        p("Tasks", heading),
+        table(boxes, [12 * mm, 158 * mm]),
+        p("Sources", heading),
+        *[p(source, small) for source in order.sources],
+        Spacer(1, 10 * mm),
+        table([[p("Technician"), p("Date"), p("Signature")]], [60 * mm, 45 * mm, 65 * mm]),
+    ]
+    buffer = BytesIO()
+    SimpleDocTemplate(
+        buffer, pagesize=A4, title=order.number, author="BearingSense",
+        leftMargin=20 * mm, rightMargin=20 * mm, topMargin=18 * mm, bottomMargin=16 * mm,
+    ).build(story)  # fmt: skip
+    return buffer.getvalue()
