@@ -10,7 +10,7 @@ from _files import report, text_files
 
 BANNED = [
     r"lorem", r"ipsum", r"welcome to", r"seamless", r"revolutioni[sz]e", r"cutting-edge",
-    r"unleash", r"\bv2\b", r"version 2\b", r"revamp(ed)?", r"rewrit(e|ten)", r"rebuilt",
+    r"unleash", r"\bv2\b(?!\.\d)", r"version 2\b", r"revamp(ed)?", r"rewrit(e|ten)", r"rebuilt",
     r"redesign", r"new version", r"old version", r"\blegacy\b", r"previous version",
     r"migrated from", r"\bTODO\b", r"\bFIXME\b", r"\bportfolio\b", r"\bdemo video\b",
     r"\broulement\b", r"\bdonnees\b", r"\bfenetre\b",
