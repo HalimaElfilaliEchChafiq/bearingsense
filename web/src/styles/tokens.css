@@ -1,0 +1,55 @@
+:root {
+  --canvas: #f3f3ef;
+  --sheet: #fbfbf9;
+  --rule: #dcddd6;
+  --rule-strong: #b9bcb4;
+  --muted: #5a626a;
+  --ink: #18212a;
+  --accent: #0072a3;
+  --accent-ink: #005a82;
+  --accent-tint: #d8eaf2;
+  --healthy: #1d7f55;
+  --healthy-ink: #17663f;
+  --healthy-tint: #e0efe6;
+  --degrading: #c98a00;
+  --degrading-ink: #7a5200;
+  --degrading-tint: #f8ecd0;
+  --critical: #b3261e;
+  --critical-ink: #97201a;
+  --critical-tint: #f8e0dd;
+  --series-1: #0072a3;
+  --series-2: #b4532a;
+  --series-3: #6b4fa0;
+  --series-4: #5b7a1f;
+  --context: #9aa19c;
+
+  --font-ui: 'Archivo Variable', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --text-12: 0.75rem;
+  --text-13: 0.8125rem;
+  --text-15: 0.9375rem;
+  --text-18: 1.125rem;
+  --text-24: 1.5rem;
+  --text-40: 2.5rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --radius: 3px;
+  --shadow-popover: 0 8px 24px rgb(24 33 42 / 14%);
+  --fast: 120ms;
+  --slow: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fast: 0ms;
+    --slow: 0ms;
+  }
+}

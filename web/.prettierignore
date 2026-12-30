@@ -1,0 +1,7 @@
+dist
+storybook-static
+pnpm-lock.yaml
+openapi.json
+src/lib/schema.d.ts
+playwright-report
+test-results
