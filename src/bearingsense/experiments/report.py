@@ -103,7 +103,7 @@ def to_markdown(report: dict[str, Any]) -> str:
         f"Data: {report['origin']}. Commit: {report['commit']}. Hardware: {report['hardware']}. "
         f"Generated: {report['generated_at']}.", "", report["protocol"], "",
         "## Learning bearings, leave one bearing out", "",
-        "| Model | Score | RMSE, share of life | Median log error | 90 % band coverage |",
+        "| Model | Score | RMSE, share of life | Median log error | Band coverage (90 % nominal) |",
         "|---|---|---|---|---|",
     ]  # fmt: skip
     for model in report["models"]:

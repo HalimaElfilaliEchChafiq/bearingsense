@@ -1,0 +1,1060 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BearingSense API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Health",
+        "description": "Report readiness.",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fleet": {
+      "get": {
+        "summary": "Fleet",
+        "description": "List every bearing at its current moment, most urgent first.",
+        "operationId": "fleet_api_fleet_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fleet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bearings/{bearing_id}": {
+      "get": {
+        "summary": "Bearing",
+        "description": "Return the history of one bearing.",
+        "operationId": "bearing_api_bearings__bearing_id__get",
+        "parameters": [
+          {
+            "name": "bearing_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bearing Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/report": {
+      "get": {
+        "summary": "Report",
+        "description": "Return the evaluation report shown in the model lab.",
+        "operationId": "report_api_report_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Report Api Report Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/predict": {
+      "post": {
+        "summary": "Predict",
+        "description": "Estimate the remaining life from raw snapshots.",
+        "operationId": "predict_api_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bearings/{bearing_id}/explain": {
+      "post": {
+        "summary": "Explain",
+        "description": "Explain the situation at one moment.",
+        "operationId": "explain_api_bearings__bearing_id__explain_post",
+        "parameters": [
+          {
+            "name": "bearing_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bearing Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bearings/{bearing_id}/work-order": {
+      "post": {
+        "summary": "Work Order",
+        "description": "Draft a work order.",
+        "operationId": "work_order_api_bearings__bearing_id__work_order_post",
+        "parameters": [
+          {
+            "name": "bearing_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bearing Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bearings/{bearing_id}/work-order.pdf": {
+      "get": {
+        "summary": "Work Order Pdf",
+        "description": "Return the work order as a printable PDF.",
+        "operationId": "work_order_pdf_api_bearings__bearing_id__work_order_pdf_get",
+        "parameters": [
+          {
+            "name": "bearing_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bearing Id"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Window"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Answer": {
+        "properties": {
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/Sentence"
+            },
+            "type": "array",
+            "title": "Sentences"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "type": "array",
+            "title": "Citations"
+          },
+          "limitation": {
+            "type": "string",
+            "title": "Limitation",
+            "default": "The damaged part cannot be identified from this data."
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "model",
+              "template"
+            ],
+            "title": "Origin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sentences",
+          "citations",
+          "origin"
+        ],
+        "title": "Answer",
+        "description": "A checked answer."
+      },
+      "AssetDetail": {
+        "properties": {
+          "now": {
+            "type": "integer",
+            "title": "Now"
+          },
+          "timeline": {
+            "$ref": "#/components/schemas/Timeline"
+          },
+          "spectra_bands": {
+            "type": "integer",
+            "title": "Spectra Bands"
+          },
+          "spectra_base64": {
+            "type": "string",
+            "title": "Spectra Base64"
+          }
+        },
+        "type": "object",
+        "required": [
+          "now",
+          "timeline",
+          "spectra_bands",
+          "spectra_base64"
+        ],
+        "title": "AssetDetail",
+        "description": "History of one bearing and its display spectrogram."
+      },
+      "Citation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "source",
+          "text"
+        ],
+        "title": "Citation",
+        "description": "A note shown next to the answer."
+      },
+      "Driver": {
+        "properties": {
+          "sign": {
+            "type": "string",
+            "title": "Sign"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sign",
+          "direction",
+          "share"
+        ],
+        "title": "Driver",
+        "description": "One sign and its weight in a prediction."
+      },
+      "Event": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window",
+          "kind",
+          "text"
+        ],
+        "title": "Event",
+        "description": "One entry of the alert history."
+      },
+      "ExplainRequest": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Window"
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Question",
+            "default": "Explain this alert and what to do next."
+          }
+        },
+        "type": "object",
+        "required": [
+          "window"
+        ],
+        "title": "ExplainRequest",
+        "description": "Question about one moment."
+      },
+      "Fleet": {
+        "properties": {
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "bearings": {
+            "items": {
+              "$ref": "#/components/schemas/FleetRow"
+            },
+            "type": "array",
+            "title": "Bearings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "origin",
+          "bearings"
+        ],
+        "title": "Fleet",
+        "description": "All bearings and where their data comes from."
+      },
+      "FleetRow": {
+        "properties": {
+          "bearing_id": {
+            "type": "string",
+            "title": "Bearing Id"
+          },
+          "condition_id": {
+            "type": "integer",
+            "title": "Condition Id"
+          },
+          "speed_rpm": {
+            "type": "number",
+            "title": "Speed Rpm"
+          },
+          "load_n": {
+            "type": "number",
+            "title": "Load N"
+          },
+          "now": {
+            "type": "integer",
+            "title": "Now"
+          },
+          "length": {
+            "type": "integer",
+            "title": "Length"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degrading",
+              "critical"
+            ],
+            "title": "Stage"
+          },
+          "life_s": {
+            "type": "number",
+            "title": "Life S"
+          },
+          "low_s": {
+            "type": "number",
+            "title": "Low S"
+          },
+          "high_s": {
+            "type": "number",
+            "title": "High S"
+          },
+          "level_ratio": {
+            "type": "number",
+            "title": "Level Ratio"
+          },
+          "trend": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Trend"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Event"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/Driver"
+            },
+            "type": "array",
+            "title": "Drivers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bearing_id",
+          "condition_id",
+          "speed_rpm",
+          "load_n",
+          "now",
+          "length",
+          "stage",
+          "life_s",
+          "low_s",
+          "high_s",
+          "level_ratio",
+          "trend",
+          "last_event",
+          "drivers"
+        ],
+        "title": "FleetRow",
+        "description": "Status of one bearing at its current moment."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "bearings": {
+            "type": "integer",
+            "title": "Bearings"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "language_model": {
+            "type": "boolean",
+            "title": "Language Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "bearings",
+          "model",
+          "language_model"
+        ],
+        "title": "Health",
+        "description": "Readiness of the service."
+      },
+      "PredictRequest": {
+        "properties": {
+          "condition_id": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Condition Id"
+          },
+          "horizontal_base64": {
+            "type": "string",
+            "title": "Horizontal Base64",
+            "description": "Little-endian float32, 2560 samples per window, g"
+          },
+          "vertical_base64": {
+            "type": "string",
+            "title": "Vertical Base64",
+            "description": "Same layout as the horizontal axis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "condition_id",
+          "horizontal_base64",
+          "vertical_base64"
+        ],
+        "title": "PredictRequest",
+        "description": "Snapshots of one bearing, oldest first, from the start of its life."
+      },
+      "PredictResponse": {
+        "properties": {
+          "windows": {
+            "type": "integer",
+            "title": "Windows"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degrading",
+              "critical"
+            ],
+            "title": "Stage"
+          },
+          "life_s": {
+            "type": "number",
+            "title": "Life S"
+          },
+          "low_s": {
+            "type": "number",
+            "title": "Low S"
+          },
+          "high_s": {
+            "type": "number",
+            "title": "High S"
+          },
+          "wear_detected": {
+            "type": "boolean",
+            "title": "Wear Detected"
+          },
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/Driver"
+            },
+            "type": "array",
+            "title": "Drivers"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "windows",
+          "stage",
+          "life_s",
+          "low_s",
+          "high_s",
+          "wear_detected",
+          "drivers",
+          "model"
+        ],
+        "title": "PredictResponse",
+        "description": "Estimate at the last snapshot."
+      },
+      "Sentence": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Facts",
+            "default": []
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Sentence",
+        "description": "One statement and what supports it."
+      },
+      "Timeline": {
+        "properties": {
+          "bearing_id": {
+            "type": "string",
+            "title": "Bearing Id"
+          },
+          "condition_id": {
+            "type": "integer",
+            "title": "Condition Id"
+          },
+          "speed_rpm": {
+            "type": "number",
+            "title": "Speed Rpm"
+          },
+          "load_n": {
+            "type": "number",
+            "title": "Load N"
+          },
+          "period_s": {
+            "type": "integer",
+            "title": "Period S",
+            "default": 10
+          },
+          "level_ratio": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Level Ratio"
+          },
+          "indicator": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Indicator"
+          },
+          "threshold": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Threshold"
+          },
+          "kurtosis": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Kurtosis"
+          },
+          "rms_g": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Rms G"
+          },
+          "life_s": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Life S"
+          },
+          "low_s": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Low S"
+          },
+          "high_s": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "High S"
+          },
+          "stage": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "healthy",
+                "degrading",
+                "critical"
+              ]
+            },
+            "type": "array",
+            "title": "Stage"
+          },
+          "drivers": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/Driver"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Drivers"
+          },
+          "driver_stride": {
+            "type": "integer",
+            "title": "Driver Stride"
+          },
+          "onset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onset"
+          },
+          "alert": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert"
+          },
+          "actual_s": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bearing_id",
+          "condition_id",
+          "speed_rpm",
+          "load_n",
+          "level_ratio",
+          "indicator",
+          "threshold",
+          "kurtosis",
+          "rms_g",
+          "life_s",
+          "low_s",
+          "high_s",
+          "stage",
+          "drivers",
+          "driver_stride",
+          "onset",
+          "alert",
+          "actual_s"
+        ],
+        "title": "Timeline",
+        "description": "Columnar history of one bearing. Row ``t`` was computed from data up to ``t``."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WorkOrder": {
+        "properties": {
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "bearing_id": {
+            "type": "string",
+            "title": "Bearing Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "high",
+              "urgent"
+            ],
+            "title": "Priority"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "deadline": {
+            "type": "string",
+            "title": "Deadline"
+          },
+          "evidence": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "tasks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Tasks"
+          },
+          "limitation": {
+            "type": "string",
+            "title": "Limitation",
+            "default": "The damaged part cannot be identified from this data."
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "status": {
+            "type": "string",
+            "const": "draft",
+            "title": "Status",
+            "default": "draft"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "bearing_id",
+          "created_at",
+          "priority",
+          "summary",
+          "deadline",
+          "evidence",
+          "tasks",
+          "sources"
+        ],
+        "title": "WorkOrder",
+        "description": "A draft for a technician, who decides."
+      },
+      "WorkOrderRequest": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Window"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window"
+        ],
+        "title": "WorkOrderRequest",
+        "description": "Moment for which to draft a work order."
+      }
+    }
+  }
+}

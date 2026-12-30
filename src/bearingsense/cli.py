@@ -19,6 +19,7 @@ from bearingsense.features import store
 from bearingsense.features.signal import feature_names
 from bearingsense.models.base import Run
 from bearingsense.models.zoo import SELECTED
+from bearingsense.serving.app import State, create_app
 from bearingsense.serving.predictor import Predictor
 from bearingsense.serving.store import Asset, display_signals, save_asset
 
@@ -185,3 +186,11 @@ def sample(experiment: Experiment = DEFAULT_EXPERIMENT) -> None:
 def serve(host: str = "127.0.0.1", port: int = 8380) -> None:
     """Start the API and the console."""
     uvicorn.run(APPLICATION, factory=True, host=host, port=port)
+
+
+@app.command("openapi")
+def openapi(path: Path) -> None:
+    """Write the API description used to generate the console's types."""
+    document = create_app(get_settings(), State()).openapi()
+    path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8", newline="\n")
+    typer.echo(f"API description written to {path}")

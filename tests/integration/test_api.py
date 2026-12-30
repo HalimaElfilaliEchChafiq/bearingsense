@@ -1,6 +1,7 @@
 import base64
 import importlib
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -14,6 +15,8 @@ from bearingsense.models.artifacts import ArtifactError
 from bearingsense.serving.app import State, create_app, load_state
 from bearingsense.serving.predictor import Predictor
 from bearingsense.serving.store import save_asset
+
+ROOT = Path(__file__).parents[2]
 
 
 def encode(values) -> str:
@@ -187,3 +190,11 @@ def test_serve_command_points_at_the_application(monkeypatch):
     module, name = started["target"].split(":")
     assert callable(getattr(importlib.import_module(module), name))
     assert (started["host"], started["port"]) == ("127.0.0.1", 9000)
+
+
+def test_web_types_follow_the_api(state):
+    committed = json.loads((ROOT / "web" / "openapi.json").read_text(encoding="utf-8"))
+    current = create_app(Settings(web_dir="absent"), state).openapi()
+    assert committed == json.loads(json.dumps(current)), (
+        "Run `bearingsense openapi web/openapi.json`"
+    )
