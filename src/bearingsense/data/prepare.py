@@ -26,7 +26,7 @@ MIRROR_URL = (
     "https://codeload.github.com/Lucky-Loek/ieee-phm-2012-data-challenge-dataset/zip/"
     + MIRROR_COMMIT
 )
-ARCHIVE_DIGEST = "c1acdc3028149e20ab3507d8e617ea691c581da937c0e157f634c3c72318be4e"
+ARCHIVE_DIGEST = "9dba4c45cce3fbc221207f19123301eafbcb28dc54964c5511fe3c884ffcb21b"
 CHUNK_BYTES = 1 << 20
 TIMEOUT_S = 60.0
 
@@ -59,7 +59,7 @@ def download(destination: Path, url: str = MIRROR_URL) -> Path:
 
 
 def member_digest(archive: Path) -> str:
-    """Digest the recordings inside an archive, independent of zip metadata."""
+    """SHA-256 over the names and the content of the recordings, whatever the zip looks like."""
     digest = hashlib.sha256()
     with zipfile.ZipFile(archive) as bundle:
         members = {
@@ -68,7 +68,8 @@ def member_digest(archive: Path) -> str:
             if info.filename.endswith(".csv")
         }
         for name in sorted(members):
-            digest.update(f"{name}:{members[name].CRC:08x}:{members[name].file_size}\n".encode())
+            content = hashlib.sha256(bundle.read(members[name])).hexdigest()
+            digest.update(f"{name}:{content}\n".encode())
     return digest.hexdigest()
 
 

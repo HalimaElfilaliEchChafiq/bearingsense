@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from bearingsense.data.recording import Floats, Recording
+from bearingsense.data.recording import Floats, Recording, RecordingError
 
 SENSOR_RANGE_G = 100.0
 MAX_REPEATED_SAMPLES = 64
@@ -58,7 +58,8 @@ def _repair_axis(signal: Floats) -> tuple[Floats, int, int, NDArray[np.bool_]]:
 def check_and_repair(recording: Recording) -> tuple[Recording, QualityReport]:
     """Interpolate short glitches; hold the last usable window where a window is lost.
 
-    Holding the previous window keeps the clock intact and uses the past only.
+    Holding the previous window keeps the clock intact and uses the past only. Windows lost
+    before the first usable one are dropped: a bearing's own reference must be a real signal.
     """
     horizontal, missing_h, outside_h, lost_h = _repair_axis(recording.horizontal)
     vertical, missing_v, outside_v, lost_v = _repair_axis(recording.vertical)
@@ -66,10 +67,10 @@ def check_and_repair(recording: Recording) -> tuple[Recording, QualityReport]:
     unusable = lost_h | lost_v | flat
     if unusable.any():
         source = np.maximum.accumulate(np.where(unusable, -1, np.arange(len(unusable))))
-        leading = source < 0
+        if (source < 0).all():
+            raise RecordingError(f"{recording.bearing_id}: no usable window")
+        source = source[source >= 0]
         horizontal, vertical = horizontal[source], vertical[source]
-        horizontal[leading] = 0
-        vertical[leading] = 0
     report = QualityReport(
         recording.bearing_id,
         recording.n_windows,
@@ -78,5 +79,6 @@ def check_and_repair(recording: Recording) -> tuple[Recording, QualityReport]:
         int(flat.sum()),
         int(unusable.sum()),
     )
-    clean = Recording(recording.bearing_id, horizontal, vertical, recording.temperature)
+    temperature = recording.temperature[-len(horizontal) :]
+    clean = Recording(recording.bearing_id, horizontal, vertical, temperature)
     return clean, report

@@ -107,6 +107,21 @@ def test_short_window_is_padded_then_flagged(tmp_path):
     np.testing.assert_array_equal(clean.horizontal[1], clean.horizontal[0])
 
 
+def test_lost_first_windows_are_dropped(worn):
+    signal = worn.horizontal.copy()
+    signal[:3] = np.nan
+    signal[10] = np.nan
+    lost = Recording(worn.bearing_id, signal, worn.vertical, worn.temperature)
+    clean, report = check_and_repair(lost)
+    assert report.unusable_windows == 4
+    np.testing.assert_array_equal(clean.horizontal[0], worn.horizontal[3])
+    np.testing.assert_array_equal(clean.horizontal[7], worn.horizontal[9])
+    assert len(clean.temperature) == clean.n_windows == worn.n_windows - 3
+    dead = Recording(worn.bearing_id, np.full_like(signal, np.nan), worn.vertical, worn.temperature)
+    with pytest.raises(RecordingError, match="no usable window"):
+        check_and_repair(dead)
+
+
 def test_parquet_round_trip(tmp_path, worn):
     path = tmp_path / "x.parquet"
     worn.save(path)
@@ -200,6 +215,14 @@ def test_extract_keeps_recordings_and_digest_ignores_root_folder(tmp_path):
     assert prepare.member_digest(tmp_path / "a.zip") == prepare.member_digest(tmp_path / "b.zip")
     root = prepare.extract(tmp_path / "a.zip", tmp_path / "raw")
     assert [p.name for p in root.rglob("*.*")] == ["acc_00001.csv"]
+
+
+def test_digest_covers_the_content(tmp_path):
+    name = "one/Learning_set/Bearing1_1/acc_00001.csv"
+    make_archive(tmp_path / "a.zip", [name])
+    with zipfile.ZipFile(tmp_path / "b.zip", "w") as bundle:
+        bundle.writestr(name, "9,39,39,1,0.1,0.3\n")
+    assert prepare.member_digest(tmp_path / "a.zip") != prepare.member_digest(tmp_path / "b.zip")
 
 
 def test_extract_refuses_escaping_paths(tmp_path):
