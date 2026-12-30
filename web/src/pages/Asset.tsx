@@ -10,8 +10,9 @@ import { IconButton } from '@/components/Button';
 import { Drivers } from '@/components/Drivers';
 import { Failure, Skeleton } from '@/components/Notice';
 import { Status } from '@/components/Status';
-import { api, type AssetDetail, type Driver, type Timeline } from '@/lib/api';
+import type { AssetDetail, Driver, Timeline } from '@/lib/api';
 import { bearingName, clock, duration, percent } from '@/lib/format';
+import { bearingQuery, reportQuery } from '@/lib/queries';
 import { useReplay } from '@/lib/replay';
 import styles from './Asset.module.css';
 
@@ -28,11 +29,7 @@ export function driversAt(line: Timeline, window: number): readonly Driver[] {
 
 export function Asset() {
   const { id } = useParams({ from: '/bearings/$id' });
-  const detail = useQuery({
-    queryKey: ['bearing', id],
-    queryFn: () => api.bearing(id),
-    staleTime: Infinity,
-  });
+  const detail = useQuery(bearingQuery(id));
   if (detail.isError) {
     return <Failure error={detail.error} onRetry={() => void detail.refetch()} />;
   }
@@ -50,7 +47,7 @@ export function Asset() {
 function Monitor({ detail }: { detail: AssetDetail }) {
   const { timeline: line, now } = detail;
   const spectra = useMemo(() => decodeSpectra(detail.spectra_base64), [detail.spectra_base64]);
-  const report = useQuery({ queryKey: ['report'], queryFn: api.report, staleTime: Infinity });
+  const report = useQuery(reportQuery);
   const coverage = report.data?.test?.coverage;
   const [speed, setSpeed] = useState<number>(600);
   const [showActual, setShowActual] = useState(false);

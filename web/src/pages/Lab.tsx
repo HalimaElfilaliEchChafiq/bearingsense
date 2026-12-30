@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { CoverageChart } from '@/charts/CoverageChart';
 import { ScoreChart } from '@/charts/ScoreChart';
 import { Failure, Notice, Skeleton } from '@/components/Notice';
-import { api } from '@/lib/api';
 import { bearingName, duration, percent } from '@/lib/format';
+import { reportQuery } from '@/lib/queries';
 import { explainMiss, type Report, type TestResults } from '@/lib/report';
 import styles from './Lab.module.css';
 
@@ -29,7 +29,7 @@ export function worstBearing(results: TestResults): string {
 }
 
 export function Lab() {
-  const report = useQuery({ queryKey: ['report'], queryFn: api.report, staleTime: Infinity });
+  const report = useQuery(reportQuery);
   if (report.isError) {
     return <Failure error={report.error} onRetry={() => void report.refetch()} />;
   }

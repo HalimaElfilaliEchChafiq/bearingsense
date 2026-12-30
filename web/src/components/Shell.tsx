@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, Outlet, useNavigate } from '@tanstack/react-router';
-import { Command } from 'cmdk';
+import { Link, Outlet } from '@tanstack/react-router';
 import { Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
-import { bearingName } from '@/lib/format';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { fleetQuery } from '@/lib/queries';
 import { Button } from './Button';
-import { stageLabel } from './Status';
 import styles from './Shell.module.css';
+
+// Loaded on the first use: most visits never open it.
+const Palette = lazy(() => import('./Palette'));
 
 const ORIGINS: Record<string, string> = {
   pronostia: 'Public laboratory data, test bearings',
@@ -16,14 +16,19 @@ const ORIGINS: Record<string, string> = {
 
 export function Shell() {
   const [open, setOpen] = useState(false);
-  const fleet = useQuery({ queryKey: ['fleet'], queryFn: api.fleet });
-  const navigate = useNavigate();
+  const [asked, setAsked] = useState(false);
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    setAsked(true);
+  };
+  const fleet = useQuery(fleetQuery);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         setOpen((value) => !value);
+        setAsked(true);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -31,11 +36,6 @@ export function Shell() {
       window.removeEventListener('keydown', onKey);
     };
   }, []);
-
-  const go = (action: () => void) => {
-    setOpen(false);
-    action();
-  };
 
   return (
     <>
@@ -57,7 +57,7 @@ export function Shell() {
           BearingSense
         </Link>
         <nav aria-label="Main">
-          <Link to="/" activeOptions={{ exact: true }}>
+          <Link to="/" activeOptions={{ exact: true, includeSearch: false }}>
             Fleet
           </Link>
           <Link to="/lab">Model lab</Link>
@@ -66,7 +66,7 @@ export function Shell() {
         <Button
           aria-label="Find a bearing"
           onClick={() => {
-            setOpen(true);
+            toggle(true);
           }}
         >
           <Search size={15} aria-hidden />
@@ -77,48 +77,11 @@ export function Shell() {
       <main id="main" tabIndex={-1} className={styles.main}>
         <Outlet />
       </main>
-      <Command.Dialog
-        open={open}
-        onOpenChange={setOpen}
-        label="Find a bearing or a page"
-        overlayClassName={styles.overlay ?? ''}
-        contentClassName={styles.palette ?? ''}
-      >
-        <Command.Input placeholder="Bearing or page…" />
-        <Command.List>
-          <Command.Empty>Nothing matches.</Command.Empty>
-          <Command.Group heading="Bearings">
-            {(fleet.data?.bearings ?? []).map((row) => (
-              <Command.Item
-                key={row.bearing_id}
-                value={`${bearingName(row.bearing_id)} ${stageLabel(row.stage)}`}
-                onSelect={() => {
-                  go(() => void navigate({ to: '/bearings/$id', params: { id: row.bearing_id } }));
-                }}
-              >
-                {bearingName(row.bearing_id)}
-                <span className="muted">{stageLabel(row.stage)}</span>
-              </Command.Item>
-            ))}
-          </Command.Group>
-          <Command.Group heading="Pages">
-            <Command.Item
-              onSelect={() => {
-                go(() => void navigate({ to: '/' }));
-              }}
-            >
-              Fleet
-            </Command.Item>
-            <Command.Item
-              onSelect={() => {
-                go(() => void navigate({ to: '/lab' }));
-              }}
-            >
-              Model lab
-            </Command.Item>
-          </Command.Group>
-        </Command.List>
-      </Command.Dialog>
+      {asked && (
+        <Suspense>
+          <Palette open={open} onOpenChange={toggle} />
+        </Suspense>
+      )}
     </>
   );
 }

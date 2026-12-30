@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { z } from 'zod';
 import { Drivers } from '@/components/Drivers';
 import { Interval, IntervalAxis } from '@/components/Interval';
 import { Failure, Notice, Skeleton } from '@/components/Notice';
 import { Sparkline } from '@/components/Sparkline';
 import { stageLabel, Status } from '@/components/Status';
-import { api, type FleetRow, type Stage } from '@/lib/api';
+import type { FleetRow, Stage } from '@/lib/api';
 import { bearingName, duration, PERIOD_S, times } from '@/lib/format';
+import { fleetQuery } from '@/lib/queries';
 import styles from './Fleet.module.css';
 
 const STAGES: readonly Stage[] = ['critical', 'degrading', 'healthy'];
@@ -25,6 +27,14 @@ const COLUMNS = {
   running: { label: 'Running time', value: (r: FleetRow) => r.now },
 } as const;
 type ColumnKey = keyof typeof COLUMNS;
+const COLUMN_KEYS = Object.keys(COLUMNS) as ColumnKey[];
+
+/** The filter and the order live in the address, so a view can be shared or reloaded. */
+export const fleetSearch = z.object({
+  status: z.enum(STAGES).optional().catch(undefined),
+  sort: z.enum(COLUMN_KEYS).optional().catch(undefined),
+  descending: z.boolean().optional().catch(undefined),
+});
 
 export function sortRows(rows: readonly FleetRow[], key: ColumnKey, descending: boolean) {
   const { value } = COLUMNS[key];
@@ -62,22 +72,21 @@ export function headline(rows: readonly FleetRow[]): string {
 }
 
 export function Fleet() {
-  const fleet = useQuery({ queryKey: ['fleet'], queryFn: api.fleet });
+  const fleet = useQuery(fleetQuery);
   const navigate = useNavigate();
-  const [sort, setSort] = useState<{ key: ColumnKey; descending: boolean }>({
-    key: 'urgency',
-    descending: false,
-  });
-  const [stage, setStage] = useState<Stage | 'all'>('all');
+  const search = useSearch({ from: '/' });
+  const { status: stage = 'all', sort: sortKey = 'urgency', descending = false } = search;
+  const show = (change: z.infer<typeof fleetSearch>) =>
+    void navigate({ to: '/', search: { ...search, ...change }, replace: true });
   const all = useMemo(() => fleet.data?.bearings ?? [], [fleet.data]);
   const rows = useMemo(
     () =>
       sortRows(
         all.filter((r) => stage === 'all' || r.stage === stage),
-        sort.key,
-        sort.descending,
+        sortKey,
+        descending,
       ),
-    [all, stage, sort],
+    [all, stage, sortKey, descending],
   );
   const lifeMax = Math.ceil(Math.max(1, ...all.map((r) => (1.5 * r.life_s) / 3600))) * 3600;
   const levelMax = Math.max(2, ...all.flatMap((r) => r.trend));
@@ -85,15 +94,15 @@ export function Fleet() {
   if (fleet.isError) return <Failure error={fleet.error} onRetry={() => void fleet.refetch()} />;
 
   const header = (key: ColumnKey, axis?: ReactNode) => {
-    const active = sort.key === key;
-    const Arrow = sort.descending ? ArrowDown : ArrowUp;
+    const active = sortKey === key;
+    const Arrow = descending ? ArrowDown : ArrowUp;
     return (
-      <th scope="col" aria-sort={active ? (sort.descending ? 'descending' : 'ascending') : 'none'}>
+      <th scope="col" aria-sort={active ? (descending ? 'descending' : 'ascending') : 'none'}>
         <button
           type="button"
           className={styles.sort}
           onClick={() => {
-            setSort({ key, descending: active ? !sort.descending : false });
+            show({ sort: key, descending: (active && !descending) || undefined });
           }}
         >
           {COLUMNS[key].label}
@@ -120,7 +129,7 @@ export function Fleet() {
                 name="stage"
                 checked={stage === option}
                 onChange={() => {
-                  setStage(option);
+                  show({ status: option === 'all' ? undefined : option });
                 }}
               />
               <span>{option === 'all' ? 'All' : stageLabel(option)}</span>

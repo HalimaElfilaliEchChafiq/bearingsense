@@ -35,6 +35,23 @@ test('the fleet puts the most urgent bearing first and opens it', async ({ page 
   await expect(page).toHaveURL(/bearings\/Bearing/);
 });
 
+test('the address keeps the filter and the order', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('No wear seen', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Bearing', exact: true }).click();
+  await page.getByRole('button', { name: 'Bearing', exact: true }).click();
+  await expect(page).toHaveURL(/status=healthy.*sort=name.*descending=true/);
+  await expect(page.getByRole('link', { name: 'Fleet', exact: true })).toHaveAttribute(
+    'data-status',
+    'active',
+  );
+  const order = await page.locator('tbody tr').allTextContents();
+  await page.reload();
+  await expect(page.locator('tbody tr')).toHaveText(order);
+  await page.goto('/?status=unknown');
+  await expect(page.getByRole('radio', { name: 'All' })).toBeChecked();
+});
+
 test('the reasons behind a prediction appear on hover', async ({ page }) => {
   await page.goto('/');
   const cell = page.locator('tbody tr').first().locator('td').nth(1);
@@ -85,6 +102,7 @@ test('the lab opens directly and is accessible', async ({ page }) => {
 
 test('the keyboard finds a bearing', async ({ page }) => {
   await page.goto('/lab');
+  await expect(page.getByRole('button', { name: 'Find a bearing' })).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder('Bearing or page').fill('3-3');
   await page.keyboard.press('Enter');
