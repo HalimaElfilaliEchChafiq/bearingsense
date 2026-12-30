@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Final, Literal
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Final, Literal
 
 import numpy as np
 import torch
@@ -217,6 +218,26 @@ class SequenceModel(LifeModel):
             optimiser.step()
             schedule.step()
         self.network = network.eval()
+
+    def write(self, folder: Path, key: str) -> dict[str, Any]:
+        """Save the weights and return what :meth:`read` needs."""
+        torch.save(self.network.state_dict(), folder / f"{key}.pt")
+        np.savez(folder / f"{key}.npz", mean=self.mean, std=self.std)
+        return {"kind": "network", "key": key, "config": asdict(self.config)}
+
+    @classmethod
+    def read(cls, folder: Path, meta: dict[str, Any], device: str = "auto") -> SequenceModel:
+        """Restore a network; weights only, so no code is loaded."""
+        model = cls(NetworkConfig(**meta["config"]), device)
+        with np.load(folder / f"{meta['key']}.npz", allow_pickle=False) as arrays:
+            model.mean, model.std = arrays["mean"], arrays["std"]
+        network = model._build(len(model.mean)).to(model.device)
+        weights = torch.load(
+            folder / f"{meta['key']}.pt", map_location=model.device, weights_only=True
+        )
+        network.load_state_dict(weights)
+        model.network = network.eval()
+        return model
 
     def _forward(self, run: Run) -> Array:
         values = (self._raw_inputs(run) - self.mean) / self.std

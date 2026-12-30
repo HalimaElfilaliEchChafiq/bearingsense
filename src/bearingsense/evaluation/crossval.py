@@ -35,7 +35,7 @@ def cross_validate(factory: Factory, runs: Sequence[Run]) -> dict[str, HeldOut]:
         run = by_name[fold.held_out[0]]
         predicted = model.predict(run)
         results[run.bearing_id] = HeldOut(
-            CalibrationSet(run.bearing_id, run.target_s, predicted, run.since_onset > 0),
+            CalibrationSet(run.bearing_id, run.target_s, predicted, run.wear_detected),
             evaluate_life(run.bearing_id, run.target_s, predicted),
         )
     return results

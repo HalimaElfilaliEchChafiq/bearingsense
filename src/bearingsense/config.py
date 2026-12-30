@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     embedding_model: str = ""
     llm_timeout_s: float = 60.0
+    web_dir: Path = Path("web/dist")
 
     @property
     def archive(self) -> Path:

@@ -55,6 +55,11 @@ class Run:
         index = np.arange(len(self), dtype=np.float64)
         return np.zeros(len(self)) if self.onset is None else np.maximum(index - self.onset, 0.0)
 
+    @cached_property
+    def wear_detected(self) -> NDArray[np.bool_]:
+        """Whether wear had been declared at each window."""
+        return np.arange(len(self)) >= (len(self) if self.onset is None else self.onset)
+
     @property
     def target_s(self) -> Array:
         """True remaining life in seconds."""

@@ -1,0 +1,167 @@
+import base64
+import json
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from bearingsense.config import Settings
+from bearingsense.data.synthetic import SyntheticSpec, generate
+from bearingsense.models.artifacts import ArtifactError
+from bearingsense.serving.app import State, create_app, load_state
+from bearingsense.serving.predictor import Predictor
+from bearingsense.serving.store import save_asset
+
+
+def encode(values) -> str:
+    return base64.b64encode(np.asarray(values, dtype="<f4").tobytes()).decode()
+
+
+def payload(windows=80, **changes):
+    recording = generate(SyntheticSpec("Bearing1_3", windows, 0.6, seed=9))
+    return {
+        "condition_id": 1,
+        "horizontal_base64": encode(recording.horizontal),
+        "vertical_base64": encode(recording.vertical),
+    } | changes
+
+
+def test_health_and_security_headers(client):
+    response = client.get("/api/health")
+    assert response.json() == {
+        "status": "ok", "bearings": 2, "model": "blend", "language_model": False,
+    }  # fmt: skip
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_fleet_lists_the_most_urgent_first(client):
+    fleet = client.get("/api/fleet").json()
+    assert fleet["origin"] == "synthetic"
+    assert [row["bearing_id"] for row in fleet["bearings"]] == ["Bearing1_3", "Bearing2_3"]
+    first, second = fleet["bearings"]
+    assert first["stage"] != "healthy"
+    assert second["last_event"] is None
+    assert first["low_s"] <= first["life_s"] <= first["high_s"]
+    assert len(first["drivers"]) == 3
+    assert len(second["trend"]) == 41
+
+
+def test_bearing_detail(client):
+    detail = client.get("/api/bearings/Bearing1_3").json()
+    spectra = np.frombuffer(base64.b64decode(detail["spectra_base64"]), np.uint8)
+    assert spectra.size == 160 * detail["spectra_bands"]
+    assert len(detail["timeline"]["life_s"]) == 160
+    assert client.get("/api/bearings/Bearing9_9").status_code == 404
+
+
+def test_predict_matches_the_replayed_timeline(client, state):
+    recording = generate(SyntheticSpec("Bearing1_3", 160, 0.6, seed=9)).until(130)
+    body = {
+        "condition_id": 1,
+        "horizontal_base64": encode(recording.horizontal),
+        "vertical_base64": encode(recording.vertical),
+    }
+    result = client.post("/api/predict", json=body).json()
+    timeline = state.assets["Bearing1_3"].timeline
+    assert result["windows"] == 130
+    assert result["life_s"] == pytest.approx(timeline.life_s[129], abs=1)
+    assert result["low_s"] == pytest.approx(timeline.low_s[129], abs=1)
+    assert result["wear_detected"] == (timeline.onset is not None and timeline.onset < 130)
+
+
+@pytest.mark.parametrize(
+    ("changes", "status"),
+    [
+        ({"condition_id": 4}, 422),
+        ({"horizontal_base64": "%%%"}, 422),
+        ({"horizontal_base64": ""}, 422),
+        ({"horizontal_base64": encode(np.ones(100))}, 422),
+        ({"horizontal_base64": encode(np.ones(2560))}, 422),
+        ({"horizontal_base64": encode(np.full(2560 * 80, np.nan))}, 422),
+    ],
+)
+def test_predict_rejects_bad_input(client, changes, status):
+    assert client.post("/api/predict", json=payload(**changes)).status_code == status
+
+
+def test_predict_limits_the_request_size(client, monkeypatch):
+    monkeypatch.setattr("bearingsense.serving.app.MAX_WINDOWS", 10)
+    assert client.post("/api/predict", json=payload()).status_code == 413
+
+
+def test_explanation_without_a_language_model(client):
+    answer = client.post("/api/bearings/Bearing1_3/explain", json={"window": 150}).json()
+    assert answer["origin"] == "template"
+    assert answer["citations"]
+    assert "cannot be identified" in answer["limitation"]
+    too_far = client.post("/api/bearings/Bearing1_3/explain", json={"window": 999})
+    assert too_far.status_code == 422
+
+
+def test_work_order_as_data_and_pdf(client):
+    order = client.post("/api/bearings/Bearing1_3/work-order", json={"window": 150}).json()
+    assert order["status"] == "draft"
+    assert order["tasks"]
+    pdf = client.get("/api/bearings/Bearing1_3/work-order.pdf", params={"window": 150})
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF")
+
+
+def test_metrics_are_exposed(client):
+    client.get("/api/fleet")
+    assert "bearingsense_requests_total" in client.get("/metrics").text
+
+
+def test_replay_obeys_commands(client):
+    with client.websocket_connect("/api/replay/Bearing1_3?start=10&speed=2000") as socket:
+        assert socket.receive_json()["window"] == 10
+        socket.send_text(json.dumps({"type": "play"}))
+        windows = [socket.receive_json()["window"] for _ in range(12)]
+        assert windows == sorted(windows)
+        assert windows[-1] > 10
+        socket.send_text(json.dumps({"type": "pause"}))
+        while socket.receive_json()["playing"]:
+            pass
+        socket.send_text(json.dumps({"type": "seek", "value": 3}))
+        assert socket.receive_json()["window"] == 3
+        socket.send_text("nonsense")
+        assert socket.receive_json() == {"error": "Unknown command"}
+
+
+@pytest.mark.parametrize(
+    ("path", "headers"),
+    [("/api/replay/Bearing9_9", {}), ("/api/replay/Bearing1_3", {"origin": "http://evil.test"})],
+)
+def test_replay_refuses_unknown_bearings_and_foreign_sites(client, path, headers):
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect(path, headers=headers) as s:
+        s.receive_json()
+
+
+def test_empty_service_explains_what_is_missing():
+    with TestClient(create_app(Settings(web_dir="absent"), State())) as empty:
+        assert empty.get("/api/fleet").json()["bearings"] == []
+        assert empty.get("/api/report").status_code == 404
+        assert empty.post("/api/predict", json=payload()).status_code == 503
+
+
+def test_state_is_restored_from_artifacts(tmp_path, state, predictor):
+    predictor.save(tmp_path / "model")
+    save_asset(tmp_path / "assets", state.assets["Bearing1_3"])
+    (tmp_path / "report.json").write_text(json.dumps({"origin": "synthetic"}))
+    loaded = load_state(Settings(artifacts_dir=tmp_path))
+    assert set(loaded.assets) == {"Bearing1_3"}
+    assert loaded.origin == "synthetic"
+    recording = generate(SyntheticSpec("Bearing1_3", 160, 0.6, seed=9))
+    again = loaded.predictor.timeline(recording, complete=True)
+    np.testing.assert_allclose(again.life_s, state.assets["Bearing1_3"].timeline.life_s, rtol=1e-3)
+
+
+def test_damaged_model_files_are_refused(tmp_path, predictor):
+    predictor.save(tmp_path)
+    victim = next(tmp_path.glob("*.txt"))
+    victim.write_text(victim.read_text() + "\n")
+    with pytest.raises(ArtifactError, match="digest"):
+        Predictor.load(tmp_path)
+    with pytest.raises(ArtifactError, match="No model"):
+        Predictor.load(tmp_path / "absent")
