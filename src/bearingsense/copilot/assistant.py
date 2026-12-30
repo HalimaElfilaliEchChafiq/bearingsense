@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from typing import Any, Final, Literal, Protocol
 
@@ -22,6 +23,7 @@ from bearingsense.copilot.retrieval import Note, NoteIndex
 
 log = structlog.get_logger(__name__)
 
+BY_TIMES: Final = re.compile(r"\bby (\d+(?:\.\d+)? times)\b")
 MAX_SENTENCES: Final = 4
 MAX_QUESTION: Final = 500
 DEFAULT_QUESTION: Final = "Explain this alert and what to do next."
@@ -149,12 +151,16 @@ def draft_schema(facts: AlertFacts, notes: Sequence[Note]) -> dict[str, Any]:
 
 
 def linked(draft: Draft, facts: AlertFacts) -> Draft:
-    """Link each sentence to every fact whose value it states, even if the model forgot."""
+    """Link each sentence to every fact whose value it states, even if the model forgot.
+
+    A level of "4.2 times" is a ratio, so "risen by 4.2 times" is corrected to "to 4.2 times".
+    """
     owners = {q: fact.id for fact in facts.facts for q in quantities(fact.value)}
     return Draft(
         sentences=[
             sentence.model_copy(
                 update={
+                    "text": BY_TIMES.sub(r"to \1", sentence.text),
                     "facts": list(
                         dict.fromkeys(
                             [
@@ -162,7 +168,7 @@ def linked(draft: Draft, facts: AlertFacts) -> Draft:
                                 *(owners[q] for q in quantities(sentence.text) if q in owners),
                             ]
                         )
-                    )
+                    ),
                 }
             )
             for sentence in draft.sentences

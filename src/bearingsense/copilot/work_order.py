@@ -108,7 +108,7 @@ def to_pdf(order: WorkOrder) -> bytes:
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("LEFTPADDING", (0, 0), (0, -1), 0),
         ]
-        return Table(rows, colWidths=widths, style=TableStyle(style))
+        return Table(rows, colWidths=widths, style=TableStyle(style), hAlign="LEFT")
 
     boxes: list[list[Flowable]] = [[p("[  ]"), p(task)] for task in order.tasks]
     story: list[Flowable] = [
@@ -122,18 +122,18 @@ def to_pdf(order: WorkOrder) -> bytes:
                 [p("Do this"), p(order.deadline)],
                 [p("Created"), p(f"{order.created_at:%d %B %Y, %H:%M} UTC")],
             ],
-            [35 * mm, 135 * mm],
+            [35 * mm, 130 * mm],
         ),
         p("Finding", heading),
         p(" ".join(filter(None, [order.summary, order.reliability, order.limitation]))),
         p("Measurements", heading),
-        table([[p(label), p(value)] for label, value in order.evidence], [85 * mm, 85 * mm]),
+        table([[p(label), p(value)] for label, value in order.evidence], [85 * mm, 80 * mm]),
         p("Tasks", heading),
-        table(boxes, [12 * mm, 158 * mm]),
+        table(boxes, [12 * mm, 153 * mm]),
         p("Sources", heading),
         *[p(source, small) for source in order.sources],
         Spacer(1, 10 * mm),
-        table([[p("Technician"), p("Date"), p("Signature")]], [60 * mm, 45 * mm, 65 * mm]),
+        table([[p("Technician"), p("Date"), p("Signature")]], [60 * mm, 45 * mm, 60 * mm]),
     ]
     buffer = BytesIO()
     SimpleDocTemplate(

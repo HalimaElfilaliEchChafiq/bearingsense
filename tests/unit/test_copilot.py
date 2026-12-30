@@ -265,3 +265,9 @@ def test_work_order_explains_an_alert_on_a_quiet_bearing(index):
     assert "quieter" not in draft(loud, []).summary
     assert draft(quiet, []).summary.endswith("A quieter bearing is not a repaired one.")
     assert "52 min, between 21 min and 1 h 50 min" in draft(quiet, []).summary
+
+
+def test_a_ratio_is_never_written_as_an_increase(index):
+    model = Scripted(reply("The vibration level has risen by 4.2 times.", used=["level_ratio"]))
+    answer = Assistant(index, model).answer(facts())
+    assert answer.sentences[0].text == "The vibration level has risen to 4.2 times."
