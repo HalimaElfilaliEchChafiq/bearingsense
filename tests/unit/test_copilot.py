@@ -353,3 +353,9 @@ def test_only_a_rise_by_a_ratio_is_corrected(index):
     text = "The start level multiplied by 4.2 times."
     answer = Assistant(index, Scripted(reply(text, used=["level_ratio"]))).answer(facts())
     assert answer.sentences[0].text == text
+
+
+def test_a_ratio_is_not_written_as_a_difference(index):
+    text = "Vibration is 4.2 times higher than at the start."
+    answer = Assistant(index, Scripted(reply(text, used=["level_ratio"]))).answer(facts())
+    assert answer.sentences[0].text == "Vibration is 4.2 times as high as at the start."

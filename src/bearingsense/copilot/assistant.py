@@ -29,6 +29,7 @@ BY_TIMES: Final = re.compile(
     r"\b(risen|rose|rises|increased|increases|grown|grew|gone up|went up)"
     r" by (\d+(?:\.\d+)? times)\b"
 )
+TIMES_HIGHER: Final = re.compile(r"\b(\d+(?:\.\d+)? times) (?:higher|greater|larger) than\b")
 MAX_SENTENCES: Final = 4
 MAX_QUESTION: Final = 500
 DEFAULT_QUESTION: Final = "Explain this alert and what to do next."
@@ -158,14 +159,17 @@ def draft_schema(facts: AlertFacts, notes: Sequence[Note]) -> dict[str, Any]:
 def linked(draft: Draft, facts: AlertFacts) -> Draft:
     """Link each sentence to every fact whose value it states, even if the model forgot.
 
-    A level of "4.2 times" is a ratio, so "risen by 4.2 times" is corrected to "to 4.2 times".
+    A level of "4.2 times" is a ratio, so "risen by 4.2 times" is corrected to "to 4.2 times"
+    and "4.2 times higher than" to "4.2 times as high as".
     """
     owners = {q: fact.id for fact in facts.facts for q in quantities(fact.value)}
     return Draft(
         sentences=[
             sentence.model_copy(
                 update={
-                    "text": BY_TIMES.sub(r"\1 to \2", sentence.text),
+                    "text": TIMES_HIGHER.sub(
+                        r"\1 as high as", BY_TIMES.sub(r"\1 to \2", sentence.text)
+                    ),
                     "facts": list(
                         dict.fromkeys(
                             [
