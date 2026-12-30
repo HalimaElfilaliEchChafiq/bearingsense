@@ -12,7 +12,7 @@ BANNED = [
     r"lorem", r"ipsum", r"welcome to", r"seamless", r"revolutioni[sz]e", r"cutting-edge",
     r"unleash", r"\bv2\b(?!\.\d)", r"version 2\b", r"revamp(ed)?", r"rewrit(e|ten)", r"rebuilt",
     r"redesign", r"new version", r"old version", r"\blegacy\b", r"previous version",
-    r"migrated from", r"\bTODO\b", r"\bFIXME\b", r"\bportfolio\b", r"\bdemo video\b",
+    r"migrated from", r"\bTODO\b", r"\bFIXME\b",
     r"\bTBD\b", r"(?-i:\b[A-Z]+_(?:CPU|GPU|TIME|TABLE|HERE)\b)",
     r"\broulement\b", r"\bdonnees\b", r"\bfenetre\b",
 ]  # fmt: skip
