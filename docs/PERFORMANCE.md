@@ -68,5 +68,6 @@ The phone test slows the processor down four times and limits the network. The b
 |---|---|---|---|
 | `bearingsense-app` | API and console | 1.80 GB | 422 MB |
 | `bearingsense-training` | adds PyTorch for the CPU, MLflow and Optuna | 3.43 GB | not measured |
+| `bearingsense-training-gpu` | the same with PyTorch for CUDA | 11.4 GB | not measured |
 
 The first build took 19 minutes on a slow connection. A rebuild after a code change takes one to two minutes. Trivy reports no HIGH or CRITICAL vulnerability with a fix in either image.

@@ -144,13 +144,15 @@ docker compose --profile assistant up --build
 docker compose --profile assistant-gpu up --build
 ```
 
-The second one needs an NVIDIA GPU with 8 GB of memory, a current driver, and Docker Desktop with WSL 2 (on Linux, the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)). A typical answer takes about 1 s on an RTX 5060 Laptop GPU and about 10 s on the CPU of the same computer.
+The second one needs an NVIDIA GPU with 8 GB of memory, a current driver, and Docker Desktop with WSL 2 (on Linux, the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)). A typical answer takes 1 to 3 s on an RTX 5060 Laptop GPU and about 10 s on the CPU of the same computer. The first answer can take more than a minute, because the model has to load.
 
 ## Optional: train on a GPU
 
 ```bash
 docker compose --profile gpu run --rm train-gpu
 ```
+
+It needs the same GPU setup as above, the real recordings, and 25 GB of free disk space. The image holds 11.4 GB, and its first build took 85 minutes on a slow connection.
 
 A GRU trains three times faster on the GPU: 3.2 s instead of 9.8 s for 300 steps. The model in use runs on the CPU. More numbers are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
