@@ -356,8 +356,10 @@ export function drawSheet(c: CanvasRenderingContext2D, box: Layout, scene: Scene
   if (actual === undefined) label('Estimate', estimateY, t.accent);
   else {
     const [a, b] = apart(estimateY, lifeY(actual));
-    label('Estimate', a, t.accent);
-    label('True life left', b, t.muted);
+    // Near the end both values are close to zero: keep the names above the hours of the axis.
+    const lift = Math.max(0, Math.max(a, b) + 8 - (box.life.top + box.life.height));
+    label('Estimate', a - lift, t.accent);
+    label('True life left', b - lift, t.muted);
   }
   const early = Math.min(Math.floor(pen / 2), line.onset ?? pen);
   const reach = `Band continues up to ${duration(line.high_s[early] ?? 0)}`;
