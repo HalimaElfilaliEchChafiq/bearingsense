@@ -5,3 +5,4 @@ openapi.json
 src/lib/schema.d.ts
 playwright-report
 test-results
+.pnpm-store
